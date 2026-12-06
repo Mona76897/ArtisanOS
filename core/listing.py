@@ -44,13 +44,18 @@ def build_prompt(notes: str = "", voice: str = "") -> str:
         "- tags: 8 to 13 lowercase search tags a BUYER would type. Mix specific multi-word "
         "tags (for example 'crochet lavender sprig', 'handmade home decor') with "
         "buyer-intent tags (for example 'gift for her', 'handmade gift'). No # symbol, no "
-        "single generic words like 'craft' or 'yarn', and never 'diy', 'supplies', "
-        "'pattern', 'tutorial' or 'applique' unless the seller notes say so.",
+        "single generic words like 'craft' or 'yarn', no vague filler like 'crochet item' or "
+        "'accessory', and never 'diy', 'supplies', 'pattern', 'tutorial' or 'applique' "
+        "unless the seller notes say so.",
         "- caption: 2 to 4 short sentences. Open with a line that makes the item appealing, "
         "describe what it is and its visible colours or materials, mention what it suits "
         "(a gift, home decor, a desk) only if it is natural, and end with a simple call "
-        "to action such as asking buyers to DM to order.",
-        "Only describe what you can see or what the seller told you. Do not invent sizes, "
+        "to action such as asking buyers to DM to order. Use plain, specific words and avoid "
+        "praise filler such as lovely, charming, delicate, perfect, stunning, adorable or "
+        "beautiful. The seller is one person: write 'I' or use no pronoun, never 'we'.",
+        "Only describe what you can see or what the seller told you. Name a specific kind of "
+        "flower, animal or object only if it is clearly visible or in the seller notes; "
+        "otherwise stay general, for example 'flowers'. Do not invent sizes, "
         "materials, prices, care instructions or claims. If something is unclear, leave it out.",
     ]
     if notes.strip():

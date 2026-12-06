@@ -139,3 +139,11 @@ def test_prompt_treats_item_as_finished_product_and_keeps_voice_as_style():
     assert "FINISHED PRODUCT" in prompt
     assert "diy" in prompt  # listed as a tag to avoid
     assert "do not copy these words" in prompt
+
+
+def test_prompt_pushes_plain_wording_single_maker_and_no_guessing():
+    prompt = build_prompt()
+    assert "never 'we'" in prompt
+    assert "praise filler" in prompt
+    assert "only if it is clearly visible or in the seller notes" in prompt
+    assert "crochet item" in prompt  # listed as a vague tag to avoid
