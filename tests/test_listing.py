@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+import core.listing as listing_module
 from core.listing import Listing, ListingError, build_prompt, generate_listing
 
 
@@ -71,7 +72,7 @@ def test_rejects_empty_image():
 def test_prompt_includes_notes_and_voice_only_when_given():
     plain = build_prompt()
     assert "Seller notes" not in plain
-    assert "voice" not in plain.lower().replace("in this voice", "")
+    assert "writing voice" not in plain
 
     rich = build_prompt(notes="made with cotton yarn", voice="warm and playful")
     assert "made with cotton yarn" in rich
@@ -87,3 +88,54 @@ def test_provider_errors_become_listing_errors():
     with pytest.raises(ListingError) as excinfo:
         generate_listing(b"x", "image/jpeg", client=client)
     assert "429 quota exceeded" in str(excinfo.value)
+
+
+class FlakyModels:
+    """Fails with an HTTP-style code a set number of times, then succeeds."""
+
+    def __init__(self, failures, code):
+        self.failures = failures
+        self.code = code
+        self.calls = 0
+
+    def generate_content(self, **kwargs):
+        self.calls += 1
+        if self.calls <= self.failures:
+            err = RuntimeError(f"{self.code} UNAVAILABLE")
+            err.code = self.code
+            raise err
+        return SimpleNamespace(text=json.dumps(GOOD))
+
+
+def test_busy_server_503_is_retried_then_succeeds(monkeypatch):
+    waits = []
+    monkeypatch.setattr(listing_module, "_sleep", waits.append)
+    models = FlakyModels(failures=2, code=503)
+    result = generate_listing(b"x", "image/jpeg", client=SimpleNamespace(models=models))
+    assert result.title == GOOD["title"]
+    assert models.calls == 3
+    assert waits == list(listing_module.RETRY_DELAYS)
+
+
+def test_gives_up_after_the_retries_with_a_clear_error(monkeypatch):
+    monkeypatch.setattr(listing_module, "_sleep", lambda s: None)
+    models = FlakyModels(failures=99, code=503)
+    with pytest.raises(ListingError) as excinfo:
+        generate_listing(b"x", "image/jpeg", client=SimpleNamespace(models=models))
+    assert models.calls == len(listing_module.RETRY_DELAYS) + 1
+    assert "503" in str(excinfo.value)
+
+
+def test_permanent_errors_such_as_404_are_not_retried(monkeypatch):
+    monkeypatch.setattr(listing_module, "_sleep", lambda s: None)
+    models = FlakyModels(failures=99, code=404)
+    with pytest.raises(ListingError):
+        generate_listing(b"x", "image/jpeg", client=SimpleNamespace(models=models))
+    assert models.calls == 1
+
+
+def test_prompt_treats_item_as_finished_product_and_keeps_voice_as_style():
+    prompt = build_prompt(voice="warm, minimalist, ships across India")
+    assert "FINISHED PRODUCT" in prompt
+    assert "diy" in prompt  # listed as a tag to avoid
+    assert "do not copy these words" in prompt

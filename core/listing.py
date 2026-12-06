@@ -7,11 +7,17 @@ swapped later (Gemini now, Bedrock or Azure later) without touching callers.
 from __future__ import annotations
 
 import os
+import time
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"  # override with the GEMINI_MODEL environment variable
+
+# Google sometimes answers 503 ("high demand") or 429 for a moment. Retry a couple of times.
+RETRYABLE_CODES = {429, 500, 502, 503, 504}
+RETRY_DELAYS = (1.5, 4.0)  # seconds to wait before retry 1 and retry 2
+_sleep = time.sleep  # replaced in tests so they do not wait
 
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -28,19 +34,34 @@ class ListingError(Exception):
 
 def build_prompt(notes: str = "", voice: str = "") -> str:
     parts = [
-        "You write product listings for a small handmade seller (crochet, art, crafts).",
-        "Look at the photo and return JSON with exactly these fields:",
-        "- title: a clear, searchable product title, under 100 characters.",
-        "- tags: 5 to 13 short lowercase search tags a buyer would actually type.",
-        "- caption: a friendly social media caption that mentions what the item is, its "
-        "materials or colours if visible, and ends with a simple call to action.",
+        "You write listings for a small seller of finished handmade items "
+        "(crochet, art, crafts) sold to buyers on Instagram and similar shops.",
+        "The photo shows a FINISHED PRODUCT FOR SALE. It is not a craft supply, a pattern, "
+        "a tutorial or a DIY kit, so never describe it that way.",
+        "Return JSON with exactly these fields:",
+        "- title: a clear, searchable product title under 100 characters. Say what the item "
+        "is, then the key colour or material if visible.",
+        "- tags: 8 to 13 lowercase search tags a BUYER would type. Mix specific multi-word "
+        "tags (for example 'crochet lavender sprig', 'handmade home decor') with "
+        "buyer-intent tags (for example 'gift for her', 'handmade gift'). No # symbol, no "
+        "single generic words like 'craft' or 'yarn', and never 'diy', 'supplies', "
+        "'pattern', 'tutorial' or 'applique' unless the seller notes say so.",
+        "- caption: 2 to 4 short sentences. Open with a line that makes the item appealing, "
+        "describe what it is and its visible colours or materials, mention what it suits "
+        "(a gift, home decor, a desk) only if it is natural, and end with a simple call "
+        "to action such as asking buyers to DM to order.",
         "Only describe what you can see or what the seller told you. Do not invent sizes, "
-        "materials, prices or claims. If something is unclear, leave it out.",
+        "materials, prices, care instructions or claims. If something is unclear, leave it out.",
     ]
     if notes.strip():
         parts.append(f"Seller notes (trust these over the photo): {notes.strip()}")
     if voice.strip():
-        parts.append(f"Write the caption in this voice: {voice.strip()}")
+        parts.append(
+            "Seller's writing voice, which describes HOW the caption should sound: "
+            f"{voice.strip()}. Write in that style, but do not copy these words into the "
+            "caption. Any fact in it, such as where the seller ships, may be mentioned "
+            "once, briefly, near the end."
+        )
     return "\n".join(parts)
 
 
@@ -76,21 +97,28 @@ def generate_listing(
     client = client or _make_gemini_client()
     model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
 
-    try:
-        response = client.models.generate_content(
-            model=model,
-            contents=[
-                types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-                build_prompt(notes, voice),
-            ],
-            config=types.GenerateContentConfig(
-                response_mime_type="application/json",
-                response_schema=Listing,
-                temperature=0.7,
-            ),
-        )
-    except Exception as exc:  # bad key, unknown model, rate limit, network error
-        raise ListingError(f"Model call failed ({type(exc).__name__}): {exc}") from exc
+    response = None
+    for attempt in range(len(RETRY_DELAYS) + 1):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=[
+                    types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                    build_prompt(notes, voice),
+                ],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=Listing,
+                    temperature=0.7,
+                ),
+            )
+            break
+        except Exception as exc:  # bad key, unknown model, rate limit, busy server, network
+            code = getattr(exc, "code", None)
+            if code in RETRYABLE_CODES and attempt < len(RETRY_DELAYS):
+                _sleep(RETRY_DELAYS[attempt])
+                continue
+            raise ListingError(f"Model call failed ({type(exc).__name__}): {exc}") from exc
 
     try:
         return Listing.model_validate_json(response.text)
