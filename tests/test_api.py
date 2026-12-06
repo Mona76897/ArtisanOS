@@ -137,3 +137,38 @@ def test_generated_listings_are_saved_and_listed_newest_first():
     assert [h["id"] for h in history] == [second, first]
     assert history[0]["notes"] == "blue yarn"
     assert history[0]["listing"]["title"] == FAKE_LISTING.title
+
+
+BLANKS = {
+    "hourly_rate": "",
+    "packaging_cost": "",
+    "courier_cost": "",
+    "margin_pct": "",
+    "fee_pct": "",
+    "fixed_fee": "",
+}
+
+
+def test_blank_fields_use_the_saved_profile():
+    # This is exactly what Swagger sends when the optional boxes are emptied.
+    client.put(
+        "/profile",
+        json={"hourly_rate": 100, "packaging_cost": 15, "margin_pct": 0.15},
+    )
+    r = post(data={"materials_cost": "300", "hours": "4", "notes": "", "voice": "", **BLANKS})
+    assert r.status_code == 200
+    assert r.json()["price"]["price"] == 823
+
+
+def test_non_numeric_override_is_a_clear_422():
+    client.put("/profile", json={"hourly_rate": 100})
+    r = post(data={"materials_cost": "300", "hours": "4", "hourly_rate": "abc"})
+    assert r.status_code == 422
+    assert "hourly_rate" in r.json()["detail"]
+
+
+def test_negative_override_and_fee_of_100_percent_are_422():
+    client.put("/profile", json={"hourly_rate": 100})
+    base = {"materials_cost": "300", "hours": "4"}
+    assert post(data=dict(base, courier_cost="-5")).status_code == 422
+    assert post(data=dict(base, fee_pct="1")).status_code == 422

@@ -28,6 +28,20 @@ class ListingResponse(BaseModel):
     price: PriceBreakdown
 
 
+def parse_optional(name: str, raw: str | None, below: float | None = None) -> float | None:
+    """Blank or missing -> None (use the saved profile). Otherwise a non-negative number."""
+    if raw is None or raw.strip() == "":
+        return None
+    try:
+        value = float(raw)
+    except ValueError:
+        raise HTTPException(status_code=422, detail=f"{name} must be a number") from None
+    if value < 0 or (below is not None and value >= below):
+        limit = f" and below {below:g}" if below is not None else ""
+        raise HTTPException(status_code=422, detail=f"{name} must be 0 or more{limit}")
+    return value
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
@@ -58,12 +72,13 @@ async def create_listing(
     materials_cost: float = Form(..., ge=0),
     hours: float = Form(..., ge=0),
     # The fields below are optional overrides. Anything left out comes from the saved profile.
-    hourly_rate: float | None = Form(None, ge=0),
-    packaging_cost: float | None = Form(None, ge=0),
-    courier_cost: float | None = Form(None, ge=0),
-    margin_pct: float | None = Form(None, ge=0),
-    fee_pct: float | None = Form(None, ge=0, lt=1),
-    fixed_fee: float | None = Form(None, ge=0),
+    # Taken as text so that a blank box (what Swagger and HTML forms send) means "use profile".
+    hourly_rate: str | None = Form(None),
+    packaging_cost: str | None = Form(None),
+    courier_cost: str | None = Form(None),
+    margin_pct: str | None = Form(None),
+    fee_pct: str | None = Form(None),
+    fixed_fee: str | None = Form(None),
     notes: str = Form("", max_length=1000),
     voice: str = Form("", max_length=500),
     storage: Storage = Depends(get_storage),
@@ -75,14 +90,23 @@ async def create_listing(
     if len(data) > MAX_IMAGE_BYTES:
         raise HTTPException(status_code=413, detail="Image is larger than 5 MB")
 
+    overrides = {
+        "hourly_rate": parse_optional("hourly_rate", hourly_rate),
+        "packaging_cost": parse_optional("packaging_cost", packaging_cost),
+        "courier_cost": parse_optional("courier_cost", courier_cost),
+        "margin_pct": parse_optional("margin_pct", margin_pct),
+        "fee_pct": parse_optional("fee_pct", fee_pct, below=1),
+        "fixed_fee": parse_optional("fixed_fee", fixed_fee),
+    }
+
     profile = storage.get_profile()
 
-    def pick(value, attr, default):
-        if value is not None:
-            return value
-        return getattr(profile, attr) if profile is not None else default
+    def pick(name, default):
+        if overrides[name] is not None:
+            return overrides[name]
+        return getattr(profile, name) if profile is not None else default
 
-    rate = pick(hourly_rate, "hourly_rate", None)
+    rate = pick("hourly_rate", None)
     if rate is None:
         raise HTTPException(
             status_code=422,
@@ -94,13 +118,13 @@ async def create_listing(
             materials_cost=materials_cost,
             hours=hours,
             hourly_rate=rate,
-            fee_pct=pick(fee_pct, "fee_pct", 0.0),
-            fixed_fee=pick(fixed_fee, "fixed_fee", 0.0),
+            fee_pct=pick("fee_pct", 0.0),
+            fixed_fee=pick("fixed_fee", 0.0),
             round_to=profile.round_to if profile is not None else 1.0,
             currency=profile.currency if profile is not None else "INR",
-            packaging_cost=pick(packaging_cost, "packaging_cost", 0.0),
-            courier_cost=pick(courier_cost, "courier_cost", 0.0),
-            margin_pct=pick(margin_pct, "margin_pct", 0.0),
+            packaging_cost=pick("packaging_cost", 0.0),
+            courier_cost=pick("courier_cost", 0.0),
+            margin_pct=pick("margin_pct", 0.0),
         )
         listing = generate_listing(
             data,

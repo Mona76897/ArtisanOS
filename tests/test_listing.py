@@ -76,3 +76,14 @@ def test_prompt_includes_notes_and_voice_only_when_given():
     rich = build_prompt(notes="made with cotton yarn", voice="warm and playful")
     assert "made with cotton yarn" in rich
     assert "warm and playful" in rich
+
+
+def test_provider_errors_become_listing_errors():
+    class BrokenModels:
+        def generate_content(self, **kwargs):
+            raise RuntimeError("429 quota exceeded")
+
+    client = SimpleNamespace(models=BrokenModels())
+    with pytest.raises(ListingError) as excinfo:
+        generate_listing(b"x", "image/jpeg", client=client)
+    assert "429 quota exceeded" in str(excinfo.value)

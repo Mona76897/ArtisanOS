@@ -11,7 +11,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 ALLOWED_MIME_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
@@ -76,18 +76,21 @@ def generate_listing(
     client = client or _make_gemini_client()
     model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
 
-    response = client.models.generate_content(
-        model=model,
-        contents=[
-            types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
-            build_prompt(notes, voice),
-        ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=Listing,
-            temperature=0.7,
-        ),
-    )
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=[
+                types.Part.from_bytes(data=image_bytes, mime_type=mime_type),
+                build_prompt(notes, voice),
+            ],
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=Listing,
+                temperature=0.7,
+            ),
+        )
+    except Exception as exc:  # bad key, unknown model, rate limit, network error
+        raise ListingError(f"Model call failed ({type(exc).__name__}): {exc}") from exc
 
     try:
         return Listing.model_validate_json(response.text)
