@@ -183,3 +183,52 @@ def test_web_page_is_served_at_root_and_does_not_hide_the_api():
     assert client.get("/styles.css").status_code == 200
     assert client.get("/health").json() == {"status": "ok"}
     assert client.get("/docs").status_code == 200
+
+
+def test_edit_listing_changes_text_but_not_price():
+    created = post().json()
+    edit = {
+        "title": "Crochet Bookmark in Blue",
+        "tags": ["a1", "b2", "c3"],
+        "caption": "New words for the caption.",
+    }
+    r = client.put(f"/listings/{created['id']}", json=edit)
+    assert r.status_code == 200
+    assert r.json()["listing"]["title"] == "Crochet Bookmark in Blue"
+    assert r.json()["price"]["price"] == created["price"]["price"]
+    assert client.get("/listings").json()[0]["listing"]["caption"] == "New words for the caption."
+
+
+def test_edit_listing_validates_and_404s():
+    created = post().json()
+    too_few_tags = {"title": "Fine title", "tags": ["one"], "caption": "A caption."}
+    assert client.put(f"/listings/{created['id']}", json=too_few_tags).status_code == 422
+    ok = {"title": "Fine title", "tags": ["a1", "b2", "c3"], "caption": "A caption."}
+    assert client.put("/listings/999", json=ok).status_code == 404
+
+
+def test_delete_listing():
+    created = post().json()
+    assert client.delete(f"/listings/{created['id']}").status_code == 204
+    assert client.get("/listings").json() == []
+    assert client.delete(f"/listings/{created['id']}").status_code == 404
+
+
+def test_csv_export_has_a_row_per_listing_and_blocks_formulas(monkeypatch):
+    evil = Listing(title="=HYPERLINK(1)", tags=["a1", "b2", "c3"], caption="Line one, with comma")
+    monkeypatch.setattr(main, "generate_listing", lambda *a, **k: evil)
+    post(data={**FORM, "notes": "+cmd"})
+    r = client.get("/listings.csv")
+    assert r.status_code == 200
+    assert r.headers["content-type"].startswith("text/csv")
+    assert "attachment" in r.headers["content-disposition"]
+    import csv as csvlib
+    import io
+
+    rows = list(csvlib.reader(io.StringIO(r.text.lstrip("﻿"))))
+    assert rows[0][:3] == ["id", "date", "title"]
+    assert len(rows) == 2
+    assert rows[1][2] == "'=HYPERLINK(1)"
+    assert rows[1][6] == "Line one, with comma"
+    assert rows[1][7] == "'+cmd"
+    assert rows[1][3] == "223.0" or rows[1][3] == "223"

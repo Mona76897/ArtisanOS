@@ -64,3 +64,34 @@ def test_listings_come_back_newest_first_and_respect_limit(storage):
 def test_listings_are_separate_per_user(storage):
     storage.save_listing(make_listing(), calculate_price(10, 1, 10), user_id="a")
     assert storage.list_listings(user_id="b") == []
+
+
+def test_get_update_and_delete_listing(storage):
+    price = calculate_price(materials_cost=100, hours=1, hourly_rate=50)
+    listing_id = storage.save_listing(make_listing(), price, notes="cotton")
+
+    assert storage.get_listing(listing_id).listing.title == "Handmade Crochet Keychain"
+
+    edited = make_listing("Crochet Keychain, Red")
+    saved = storage.update_listing(listing_id, edited)
+    assert saved.listing.title == "Crochet Keychain, Red"
+    assert saved.price.price == price.price  # editing text never changes the price
+    assert saved.notes == "cotton"
+
+    assert storage.delete_listing(listing_id) is True
+    assert storage.get_listing(listing_id) is None
+    assert storage.delete_listing(listing_id) is False
+
+
+def test_update_and_delete_missing_listing_do_nothing(storage):
+    assert storage.update_listing(999, make_listing()) is None
+    assert storage.delete_listing(999) is False
+
+
+def test_one_user_cannot_touch_anothers_listing(storage):
+    price = calculate_price(materials_cost=100, hours=1, hourly_rate=50)
+    listing_id = storage.save_listing(make_listing(), price, user_id="a")
+    assert storage.get_listing(listing_id, user_id="b") is None
+    assert storage.update_listing(listing_id, make_listing("Other"), user_id="b") is None
+    assert storage.delete_listing(listing_id, user_id="b") is False
+    assert storage.get_listing(listing_id, user_id="a") is not None

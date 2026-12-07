@@ -47,8 +47,10 @@ def build_prompt(notes: str = "", voice: str = "") -> str:
         "single generic words like 'craft' or 'yarn', no vague filler like 'crochet item' or "
         "'accessory', and never 'diy', 'supplies', 'pattern', 'tutorial' or 'applique' "
         "unless the seller notes say so.",
-        "- caption: 2 to 4 short sentences. Open with a line that makes the item appealing, "
-        "describe what it is and its visible colours or materials, mention what it suits "
+        "- caption: 2 to 4 short sentences. Open by plainly saying what the item is and its "
+        "visible colours or materials. Do not open with a command or a stock phrase such as "
+        "'Brighten', 'Add', 'Bring', 'Elevate' or 'Transform'; vary the first words each time "
+        "(for example start with the colours, the item, or how it is made). Mention what it suits "
         "(a gift, home decor, a desk) only if it is natural, and end with a simple call "
         "to action such as asking buyers to DM to order. Use plain, specific words and avoid "
         "praise filler such as lovely, charming, delicate, perfect, stunning, adorable or "
@@ -114,7 +116,7 @@ def generate_listing(
                 config=types.GenerateContentConfig(
                     response_mime_type="application/json",
                     response_schema=Listing,
-                    temperature=0.7,
+                    temperature=0.9,
                 ),
             )
             break

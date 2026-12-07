@@ -45,6 +45,14 @@ class Storage(Protocol):
 
     def list_listings(self, user_id: str = DEFAULT_USER, limit: int = 50) -> list[SavedListing]: ...
 
+    def get_listing(self, listing_id: int, user_id: str = DEFAULT_USER) -> SavedListing | None: ...
+
+    def update_listing(
+        self, listing_id: int, listing: Listing, user_id: str = DEFAULT_USER
+    ) -> SavedListing | None: ...
+
+    def delete_listing(self, listing_id: int, user_id: str = DEFAULT_USER) -> bool: ...
+
 
 class SQLiteStorage:
     """One short-lived connection per operation, so it is safe with FastAPI's thread pool."""
@@ -115,13 +123,41 @@ class SQLiteStorage:
                 "WHERE user_id = ? ORDER BY id DESC LIMIT ?",
                 (user_id, limit),
             ).fetchall()
-        return [
-            SavedListing(
-                id=r[0],
-                created_at=r[1],
-                listing=json.loads(r[2]),
-                price=json.loads(r[3]),
-                notes=r[4],
+        return [self._to_saved(r) for r in rows]
+
+    @staticmethod
+    def _to_saved(row) -> SavedListing:
+        return SavedListing(
+            id=row[0],
+            created_at=row[1],
+            listing=json.loads(row[2]),
+            price=json.loads(row[3]),
+            notes=row[4],
+        )
+
+    def get_listing(self, listing_id: int, user_id: str = DEFAULT_USER) -> SavedListing | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, created_at, listing, price, notes FROM listings "
+                "WHERE id = ? AND user_id = ?",
+                (listing_id, user_id),
+            ).fetchone()
+        return self._to_saved(row) if row else None
+
+    def update_listing(
+        self, listing_id: int, listing: Listing, user_id: str = DEFAULT_USER
+    ) -> SavedListing | None:
+        """Replace the text of a saved listing. The price and notes stay as they were."""
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "UPDATE listings SET listing = ? WHERE id = ? AND user_id = ?",
+                (listing.model_dump_json(), listing_id, user_id),
             )
-            for r in rows
-        ]
+        return self.get_listing(listing_id, user_id) if cur.rowcount else None
+
+    def delete_listing(self, listing_id: int, user_id: str = DEFAULT_USER) -> bool:
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "DELETE FROM listings WHERE id = ? AND user_id = ?", (listing_id, user_id)
+            )
+        return cur.rowcount > 0

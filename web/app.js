@@ -8,6 +8,10 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+const MAX_BATCH = 10;
+const ETSY_TAG_LIMIT = 20;
+const ETSY_TAG_COUNT = 13;
+
 const state = { profile: null, file: null, previewUrl: null, current: null, busy: false };
 
 /* ---------- helpers ---------- */
@@ -204,6 +208,15 @@ function setBusy(busy) {
   $("#again").disabled = busy;
 }
 
+function listingForm({ file, materials, hours, notes }) {
+  const body = new FormData();
+  body.append("image", file);
+  body.append("materials_cost", materials);
+  body.append("hours", hours);
+  if (notes.trim()) body.append("notes", notes.trim());
+  return body;
+}
+
 async function makeListing() {
   if (state.busy) return;
   clearMessage(messageBox);
@@ -218,12 +231,12 @@ async function makeListing() {
   }
   if (!$("#make-form").reportValidity()) return;
 
-  const body = new FormData();
-  body.append("image", state.file);
-  body.append("materials_cost", $("#materials").value);
-  body.append("hours", $("#hours").value);
-  const notes = $("#notes").value.trim();
-  if (notes) body.append("notes", notes);
+  const body = listingForm({
+    file: state.file,
+    materials: $("#materials").value,
+    hours: $("#hours").value,
+    notes: $("#notes").value,
+  });
   for (const [selector, key] of [["#packaging", "packaging_cost"], ["#courier", "courier_cost"]]) {
     const value = $(selector).value.trim();
     if (value !== "") body.append(key, value);
@@ -257,8 +270,10 @@ function hashtags(tags) {
     .map((t) => `#${t}`);
 }
 
-function showResult({ listing, price }, { fresh = false } = {}) {
-  state.current = { listing, price };
+function showResult({ id, listing, price }, { fresh = false, scroll } = {}) {
+  state.current = { id, listing, price };
+  endEdit();
+  disarmDelete();
   const currency = price.currency || currencyCode();
 
   $("#empty").hidden = true;
@@ -306,12 +321,132 @@ function showResult({ listing, price }, { fresh = false } = {}) {
     void wrap.offsetWidth; /* restart the animation */
     wrap.classList.add("swing");
   }
-  if (!fresh || window.matchMedia("(max-width: 860px)").matches) {
-    $("#result-col").scrollIntoView({ block: "start" });
-  }
+  const shouldScroll = scroll ?? (!fresh || window.matchMedia("(max-width: 860px)").matches);
+  if (shouldScroll) $("#result-col").scrollIntoView({ block: "start" });
 }
 
+function clearResult() {
+  state.current = null;
+  $("#result").hidden = true;
+  $("#empty").hidden = false;
+  $("#tag").classList.add("is-empty");
+  $("#price").textContent = "—";
+  $("#lines").replaceChildren();
+  $("#copy-price").hidden = true;
+  $("#tag-wrap").classList.remove("swing");
+}
+
+/* ---------- edit and delete ---------- */
+
+const editor = $("#editor");
+const editorMessage = $("#editor-message");
+
+function parseTags(raw) {
+  const seen = new Set();
+  for (const part of raw.split(/[,\n]/)) {
+    const tag = part.trim().replace(/^#+/, "").replace(/\s+/g, " ").toLowerCase();
+    if (tag) seen.add(tag);
+  }
+  return [...seen];
+}
+
+function startEdit() {
+  if (!state.current) return;
+  $("#e-title").value = state.current.listing.title;
+  $("#e-caption").value = state.current.listing.caption;
+  $("#e-tags").value = state.current.listing.tags.join(", ");
+  clearMessage(editorMessage);
+  $("#view").hidden = true;
+  editor.hidden = false;
+  $("#e-title").focus();
+}
+
+function endEdit() {
+  editor.hidden = true;
+  $("#view").hidden = false;
+}
+
+$("#edit").addEventListener("click", startEdit);
+$("#cancel-edit").addEventListener("click", endEdit);
+
+editor.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (!state.current?.id) return;
+  clearMessage(editorMessage);
+  const tags = parseTags($("#e-tags").value);
+  if (tags.length < 3 || tags.length > ETSY_TAG_COUNT) {
+    showMessage(editorMessage, `Use 3 to 13 tags. You have ${tags.length}.`);
+    return;
+  }
+  const save = $("#save-edit");
+  save.disabled = true;
+  try {
+    const saved = await api(`/listings/${state.current.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: $("#e-title").value.trim(),
+        caption: $("#e-caption").value.trim(),
+        tags,
+      }),
+    });
+    showResult(saved, { scroll: false });
+    toast("Changes saved");
+    loadHistory();
+  } catch (err) {
+    showError(err, editorMessage);
+  } finally {
+    save.disabled = false;
+  }
+});
+
+let deleteTimer;
+function disarmDelete() {
+  clearTimeout(deleteTimer);
+  const button = $("#delete");
+  button.classList.remove("armed");
+  button.textContent = "Delete";
+}
+
+$("#delete").addEventListener("click", async () => {
+  const button = $("#delete");
+  if (!state.current?.id) return;
+  if (!button.classList.contains("armed")) {
+    button.classList.add("armed");
+    button.textContent = "Click again to delete";
+    deleteTimer = setTimeout(disarmDelete, 3500);
+    return;
+  }
+  disarmDelete();
+  const id = state.current.id;
+  button.disabled = true;
+  try {
+    await api(`/listings/${id}`, { method: "DELETE" });
+    batch.items = batch.items.filter((item) => item.result?.id !== id);
+    renderBatch();
+    clearResult();
+    toast("Listing deleted");
+    loadHistory();
+  } catch (err) {
+    if (err.status === 404) {
+      clearResult();
+      loadHistory();
+    } else {
+      toast(err.message);
+    }
+  } finally {
+    button.disabled = false;
+  }
+});
+
 /* ---------- copy ---------- */
+
+/* Etsy allows 13 tags of up to 20 characters each. Longer ones are left out, not cut. */
+function etsyTags(tags) {
+  const fits = tags.filter((t) => t.length <= ETSY_TAG_LIMIT);
+  const kept = fits.slice(0, ETSY_TAG_COUNT);
+  return { kept, dropped: tags.length - kept.length };
+}
 
 const copyValue = {
   title: (c) => c.listing.title,
@@ -319,6 +454,9 @@ const copyValue = {
   tags: (c) => c.listing.tags.join(", "),
   hashtags: (c) => hashtags(c.listing.tags).join(" "),
   price: (c) => String(c.price.price),
+  instagram: (c) => [c.listing.caption, hashtags(c.listing.tags).join(" ")].join("\n\n"),
+  "etsy-title": (c) => c.listing.title,
+  "etsy-tags": (c) => etsyTags(c.listing.tags).kept.join(","),
   all: (c) => [c.listing.title, c.listing.caption, hashtags(c.listing.tags).join(" ")].join("\n\n"),
 };
 
@@ -337,6 +475,10 @@ document.addEventListener("click", async (e) => {
   const button = e.target.closest("[data-copy]");
   if (!button || !state.current) return;
   const text = copyValue[button.dataset.copy](state.current);
+  if (!text) {
+    toast("Nothing to copy");
+    return;
+  }
   try {
     await navigator.clipboard.writeText(text);
   } catch {
@@ -347,13 +489,19 @@ document.addEventListener("click", async (e) => {
   label.textContent = "Copied";
   clearTimeout(button._timer);
   button._timer = setTimeout(() => (label.textContent = button.dataset.label), 1400);
-  toast("Copied");
+  const { dropped } = etsyTags(state.current.listing.tags);
+  toast(
+    button.dataset.copy === "etsy-tags" && dropped > 0
+      ? `Copied. ${dropped} tag${dropped === 1 ? " was" : "s were"} left out: over ${ETSY_TAG_LIMIT} characters or more than ${ETSY_TAG_COUNT}.`
+      : "Copied",
+  );
 });
 
 /* ---------- history ---------- */
 
 function renderHistory(items) {
   $("#history-empty").hidden = items.length > 0;
+  $("#export").hidden = items.length === 0;
   $("#history").replaceChildren(
     ...items.map((item) => {
       const li = document.createElement("li");
@@ -400,6 +548,7 @@ function applyProfile() {
     $("#packaging").placeholder = String(state.profile.packaging_cost);
     $("#courier").placeholder = String(state.profile.courier_cost);
   }
+  if (!batch.running) renderBatch();
 }
 
 function fillSettings(profile) {
@@ -460,6 +609,240 @@ $("#settings-form").addEventListener("submit", async (e) => {
 
 $("#open-settings").addEventListener("click", openSettings);
 $("#cancel-settings").addEventListener("click", () => dialog.close());
+
+/* ---------- several items at once ---------- */
+
+const batch = { items: [], running: false, stop: false, nextKey: 1 };
+const batchMessage = $("#batch-message");
+
+function setMode(mode) {
+  const many = mode === "many";
+  $("#make-form").hidden = many;
+  $("#batch-form").hidden = !many;
+  $("#mode-one").setAttribute("aria-pressed", String(!many));
+  $("#mode-many").setAttribute("aria-pressed", String(many));
+}
+$("#mode-one").addEventListener("click", () => setMode("one"));
+$("#mode-many").addEventListener("click", () => setMode("many"));
+
+async function addBatchPhotos(files) {
+  clearMessage(batchMessage);
+  const room = MAX_BATCH - batch.items.length;
+  const wanted = [...files];
+  const problems = [];
+  if (wanted.length > room) {
+    problems.push(`Up to ${MAX_BATCH} items at a time. Added the first ${Math.max(room, 0)}.`);
+  }
+  for (const file of wanted.slice(0, Math.max(room, 0))) {
+    try {
+      const prepared = await prepareImage(file);
+      batch.items.push({
+        key: batch.nextKey++,
+        file: prepared,
+        thumb: URL.createObjectURL(prepared),
+        materials: "",
+        hours: "",
+        notes: "",
+        status: "waiting",
+        error: "",
+        result: null,
+      });
+    } catch (err) {
+      problems.push(`${file.name}: ${err.message}`);
+    }
+  }
+  renderBatch();
+  if (problems.length) showMessage(batchMessage, problems.join(" "));
+}
+
+$("#batch-photos").addEventListener("change", (e) => {
+  const files = e.target.files;
+  if (files?.length) addBatchPhotos(files).finally(() => (e.target.value = ""));
+});
+const batchDrop = $("#batch-drop");
+["dragenter", "dragover"].forEach((name) =>
+  batchDrop.addEventListener(name, (e) => {
+    e.preventDefault();
+    batchDrop.classList.add("over");
+  }),
+);
+["dragleave", "drop"].forEach((name) =>
+  batchDrop.addEventListener(name, () => batchDrop.classList.remove("over")),
+);
+batchDrop.addEventListener("drop", (e) => {
+  e.preventDefault();
+  if (e.dataTransfer?.files?.length) addBatchPhotos(e.dataTransfer.files);
+});
+
+function batchInput(item, field, label, attrs) {
+  const wrap = document.createElement("label");
+  wrap.className = "mini";
+  wrap.append(attrs.caption);
+  const input = document.createElement("input");
+  input.type = attrs.type || "number";
+  if (input.type === "number") {
+    input.inputMode = "decimal";
+    input.min = "0";
+    input.step = "any";
+  }
+  if (attrs.required) input.required = true;
+  if (attrs.maxLength) input.maxLength = attrs.maxLength;
+  input.placeholder = attrs.placeholder || "";
+  input.value = item[field];
+  input.setAttribute("aria-label", label);
+  input.disabled = batch.running || item.status === "done";
+  input.addEventListener("input", () => (item[field] = input.value));
+  wrap.append(input);
+  return wrap;
+}
+
+function batchStatus(item) {
+  const box = document.createElement("div");
+  box.className = "batch-status";
+  const text = document.createElement("span");
+  box.append(text);
+  if (item.status === "done") {
+    box.classList.add("ok");
+    text.textContent = `${item.result.listing.title}, ${money(item.result.price.price, item.result.price.currency)}`;
+    const view = document.createElement("button");
+    view.type = "button";
+    view.className = "btn small";
+    view.textContent = "View";
+    view.addEventListener("click", () => showResult(item.result, { scroll: true }));
+    box.append(view);
+  } else if (item.status === "making") {
+    text.textContent = "Making…";
+  } else if (item.status === "failed") {
+    box.classList.add("err");
+    text.textContent = `Not made. ${item.error}`;
+  } else {
+    text.textContent = "Waiting";
+  }
+  return box;
+}
+
+function renderBatch() {
+  const pending = batch.items.filter((i) => i.status !== "done").length;
+  const list = $("#batch-list");
+  list.replaceChildren(
+    ...batch.items.map((item, index) => {
+      const li = document.createElement("li");
+      li.className = "batch-item";
+      const img = document.createElement("img");
+      img.src = item.thumb;
+      img.alt = `Photo ${index + 1}`;
+
+      const fields = document.createElement("div");
+      fields.className = "batch-fields";
+      const pair = document.createElement("div");
+      pair.className = "pair";
+      pair.append(
+        batchInput(item, "materials", `Materials cost for photo ${index + 1}`, {
+          required: true,
+          caption: `Materials (${currencySymbol(currencyCode())})`,
+        }),
+        batchInput(item, "hours", `Hours spent on photo ${index + 1}`, {
+          required: true,
+          caption: "Hours spent",
+        }),
+      );
+      fields.append(
+        pair,
+        batchInput(item, "notes", `Notes for photo ${index + 1}`, {
+          type: "text",
+          maxLength: 300,
+          caption: "Notes (optional)",
+          placeholder: "What it is, what it is made of",
+        }),
+        batchStatus(item),
+      );
+
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "batch-remove";
+      remove.setAttribute("aria-label", `Remove photo ${index + 1}`);
+      remove.textContent = "×";
+      remove.disabled = batch.running;
+      remove.addEventListener("click", () => {
+        URL.revokeObjectURL(item.thumb);
+        batch.items = batch.items.filter((i) => i !== item);
+        renderBatch();
+      });
+      li.append(img, fields, remove);
+      return li;
+    }),
+  );
+  const make = $("#batch-make");
+  make.disabled = batch.running || pending === 0;
+  make.classList.toggle("busy", batch.running);
+  if (!batch.running) {
+    make.textContent = pending > 1 ? `Make ${pending} listings` : "Make listing";
+  }
+  $("#batch-stop").hidden = !batch.running;
+  $("#batch-photos").disabled = batch.running || batch.items.length >= MAX_BATCH;
+}
+
+$("#batch-stop").addEventListener("click", () => {
+  batch.stop = true;
+  $("#batch-stop").disabled = true;
+});
+
+$("#batch-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if (batch.running || state.busy) return;
+  clearMessage(batchMessage);
+  if (!state.profile) {
+    showMessage(batchMessage, "Set your hourly rate in Shop settings first.");
+    openSettings();
+    return;
+  }
+  const todo = batch.items.filter((i) => i.status !== "done");
+  if (!todo.length) return;
+  if (!$("#batch-form").reportValidity()) return;
+
+  batch.running = true;
+  batch.stop = false;
+  state.busy = true;
+  $("#batch-stop").disabled = false;
+  let made = 0;
+  let failed = 0;
+  let lost = false;
+
+  for (const [n, item] of todo.entries()) {
+    if (batch.stop) break;
+    item.status = "making";
+    renderBatch();
+    $("#batch-make").textContent = `Making ${n + 1} of ${todo.length}…`;
+    try {
+      item.result = await api("/listing", {
+        method: "POST",
+        body: listingForm(item),
+      });
+      item.status = "done";
+      made += 1;
+    } catch (err) {
+      item.status = "failed";
+      item.error = err.message;
+      failed += 1;
+      if (err.status === 0) lost = true;
+    }
+    renderBatch();
+    $("#batch-make").textContent = `Making ${Math.min(n + 2, todo.length)} of ${todo.length}…`;
+    if (lost) break;
+  }
+
+  for (const item of batch.items) if (item.status === "making") item.status = "waiting";
+  batch.running = false;
+  state.busy = false;
+  renderBatch();
+  loadHistory();
+
+  const last = [...batch.items].reverse().find((i) => i.status === "done" && i.result);
+  if (made && last) showResult(last.result, { fresh: true, scroll: false });
+  if (lost) showMessage(batchMessage, "Cannot reach the app. Check that it is still running in your terminal.");
+  else if (failed) showMessage(batchMessage, `${made} made, ${failed} not made. Failed items are marked above.`);
+  toast(made ? `${made} listing${made === 1 ? "" : "s"} ready` : "No listings were made");
+});
 
 /* ---------- start ---------- */
 

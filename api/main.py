@@ -3,10 +3,13 @@ later by writing a small adapter instead of rewriting the app."""
 
 from __future__ import annotations
 
+import csv
+import io
 import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -66,6 +69,54 @@ def save_profile(profile: SellerProfile, storage: Storage = Depends(get_storage)
 @app.get("/listings", response_model=list[SavedListing])
 def read_listings(limit: int = 50, storage: Storage = Depends(get_storage)) -> list[SavedListing]:
     return storage.list_listings(limit=limit)
+
+
+def csv_safe(value: str) -> str:
+    """Stop a spreadsheet treating text as a formula (= + - @ at the start of a cell)."""
+    return "'" + value if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+@app.get("/listings.csv")
+def export_listings(storage: Storage = Depends(get_storage)) -> Response:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["id", "date", "title", "price", "currency", "tags", "caption", "notes"])
+    for item in storage.list_listings(limit=200):
+        writer.writerow(
+            [
+                item.id,
+                item.created_at[:10],
+                csv_safe(item.listing.title),
+                item.price.price,
+                item.price.currency,
+                csv_safe(", ".join(item.listing.tags)),
+                csv_safe(item.listing.caption),
+                csv_safe(item.notes),
+            ]
+        )
+    return Response(
+        # The BOM makes Excel read the file as UTF-8, so the rupee sign and accents survive.
+        content="\ufeff" + out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="artisan-listings.csv"'},
+    )
+
+
+@app.put("/listings/{listing_id}", response_model=SavedListing)
+def edit_listing(
+    listing_id: int, listing: Listing, storage: Storage = Depends(get_storage)
+) -> SavedListing:
+    saved = storage.update_listing(listing_id, listing)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="That listing no longer exists")
+    return saved
+
+
+@app.delete("/listings/{listing_id}", status_code=204)
+def remove_listing(listing_id: int, storage: Storage = Depends(get_storage)) -> Response:
+    if not storage.delete_listing(listing_id):
+        raise HTTPException(status_code=404, detail="That listing no longer exists")
+    return Response(status_code=204)
 
 
 @app.post("/listing", response_model=ListingResponse)

@@ -28,6 +28,10 @@
   <main class="stage">
     <section class="bench" aria-labelledby="bench-title">
       <h1 id="bench-title">New listing</h1>
+      <div class="modes" role="group" aria-label="How many items">
+        <button type="button" id="mode-one" aria-pressed="true">One item</button>
+        <button type="button" id="mode-many" aria-pressed="false">Several items</button>
+      </div>
       <form id="make-form" autocomplete="off">
         <label class="drop" id="drop">
           <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" aria-label="Photo of your item">
@@ -75,6 +79,24 @@
         <div id="message" class="message" role="alert" hidden></div>
         <button type="submit" class="btn primary wide" id="make">Make listing</button>
       </form>
+
+      <form id="batch-form" autocomplete="off" hidden>
+        <label class="drop" id="batch-drop">
+          <input type="file" id="batch-photos" multiple accept="image/jpeg,image/png,image/webp" aria-label="Photos of your items">
+          <span class="drop-empty">
+            <svg class="drop-ic" aria-hidden="true"><use href="#i-photo"/></svg>
+            <strong>Choose up to 10 photos</strong>
+            <span>One photo per item. You add materials and hours for each.</span>
+          </span>
+        </label>
+        <ul class="batch-list" id="batch-list"></ul>
+        <div id="batch-message" class="message" role="alert" hidden></div>
+        <div class="batch-actions">
+          <button type="submit" class="btn primary" id="batch-make" disabled>Make listings</button>
+          <button type="button" class="btn ghost" id="batch-stop" hidden>Stop after this one</button>
+        </div>
+        <p class="hint">Uses your shop settings. Listings are made one at a time, and each is saved in Past listings.</p>
+      </form>
     </section>
 
     <section class="out" id="result-col" aria-label="Your listing">
@@ -93,6 +115,7 @@
       <p class="empty-note" id="empty">Add a photo and the numbers, then choose Make listing. Your price and listing text appear here.</p>
 
       <div id="result" hidden>
+        <div id="view">
         <section class="piece">
           <header>
             <h2>Title</h2>
@@ -117,15 +140,53 @@
           </header>
           <ul class="chips" id="tags"></ul>
         </section>
+        <section class="piece">
+          <header>
+            <h2>Copy for a shop</h2>
+          </header>
+          <span class="btns">
+            <button type="button" class="btn small" data-copy="instagram"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Instagram post</span></button>
+            <button type="button" class="btn small" data-copy="etsy-title"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Etsy title</span></button>
+            <button type="button" class="btn small" data-copy="etsy-tags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Etsy tags</span></button>
+          </span>
+          <p class="hint">Instagram: caption plus hashtags. Etsy: tags are limited to 13 of up to 20 characters each.</p>
+        </section>
         <div class="actions">
           <button type="button" class="btn primary" data-copy="all"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy everything</span></button>
           <button type="button" class="btn ghost" id="again">Try another version</button>
+          <button type="button" class="btn ghost" id="edit">Edit text</button>
+          <button type="button" class="btn ghost danger" id="delete">Delete</button>
         </div>
+        </div>
+
+        <form id="editor" class="editor" autocomplete="off" hidden>
+          <div class="field">
+            <label for="e-title">Title</label>
+            <input id="e-title" type="text" minlength="3" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="e-caption">Caption</label>
+            <textarea id="e-caption" rows="7" minlength="10" maxlength="2200" required></textarea>
+          </div>
+          <div class="field">
+            <label for="e-tags">Tags</label>
+            <textarea id="e-tags" rows="3" required></textarea>
+            <p class="hint">Separate tags with commas. Use 3 to 13 tags. The price stays the same.</p>
+          </div>
+          <div id="editor-message" class="message" role="alert" hidden></div>
+          <div class="dialog-actions">
+            <button type="submit" class="btn primary" id="save-edit">Save changes</button>
+            <button type="button" class="btn ghost" id="cancel-edit">Cancel</button>
+          </div>
+        </form>
       </div>
     </section>
 
     <section class="past" aria-labelledby="past-title">
-      <h2 id="past-title">Past listings</h2>
+      <div class="past-head">
+        <h2 id="past-title">Past listings</h2>
+        <a class="btn small" id="export" href="/listings.csv" download hidden>Download CSV</a>
+      </div>
       <ul class="rows" id="history"></ul>
       <p class="hint" id="history-empty">Listings you make appear here.</p>
     </section>
