@@ -4,8 +4,10 @@ later by writing a small adapter instead of rewriting the app."""
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
@@ -139,3 +141,9 @@ async def create_listing(
 
     listing_id = storage.save_listing(listing, price, notes=notes)
     return ListingResponse(id=listing_id, listing=listing, price=price)
+
+
+# The web page lives in web/. It is mounted last so it never hides an API route.
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+if WEB_DIR.is_dir():
+    app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")

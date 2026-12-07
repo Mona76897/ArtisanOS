@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artisan OS</title>
+  <meta name="description" content="Listings and prices for handmade sellers.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23F5B335'/%3E%3Cpath d='M6 12c7 3 13 3 20 0M5 18c8 4 14 4 22 0M9 25c5-3 9-13 8-22' fill='none' stroke='%231B1F3B' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-copy" viewBox="0 0 20 20"><rect x="7" y="3.5" width="9" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 7.5v7.2A1.8 1.8 0 0 0 5.8 16.5H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 40 40"><rect x="5" y="9" width="30" height="23" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="14" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 28l8-7 7 6 5-4 8 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="top">
+    <a class="brand" href="./" aria-label="Artisan OS">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#F5B335"/><path d="M6 12c7 3 13 3 20 0M5 18c8 4 14 4 22 0M9 25c5-3 9-13 8-22" fill="none" stroke="#1B1F3B" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Artisan OS</span>
+    </a>
+    <button type="button" class="btn ghost" id="open-settings">Shop settings</button>
+  </header>
+
+  <main class="stage">
+    <section class="bench" aria-labelledby="bench-title">
+      <h1 id="bench-title">New listing</h1>
+      <form id="make-form" autocomplete="off">
+        <label class="drop" id="drop">
+          <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" aria-label="Photo of your item">
+          <span class="drop-empty">
+            <svg class="drop-ic" aria-hidden="true"><use href="#i-photo"/></svg>
+            <strong>Choose a photo</strong>
+            <span>or drop it here. JPEG, PNG or WebP.</span>
+          </span>
+          <img id="preview" alt="Your item" hidden>
+          <span class="drop-change" hidden>Change photo</span>
+        </label>
+
+        <div class="pair">
+          <div class="field">
+            <label for="materials">Materials cost (<span class="cur">₹</span>)</label>
+            <input id="materials" type="number" inputmode="decimal" min="0" step="any" required>
+          </div>
+          <div class="field">
+            <label for="hours">Hours spent</label>
+            <input id="hours" type="number" inputmode="decimal" min="0" step="any" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="notes">Notes for the writer</label>
+          <textarea id="notes" rows="2" maxlength="1000" placeholder="Crochet bouquet, cotton yarn, red and blue flowers"></textarea>
+          <p class="hint">Say what it is and what it is made of. The listing only states what is visible or what you tell it.</p>
+        </div>
+
+        <details class="more">
+          <summary>Change packaging or courier for this item</summary>
+          <div class="pair">
+            <div class="field">
+              <label for="packaging">Packaging (<span class="cur">₹</span>)</label>
+              <input id="packaging" type="number" inputmode="decimal" min="0" step="any">
+            </div>
+            <div class="field">
+              <label for="courier">Courier (<span class="cur">₹</span>)</label>
+              <input id="courier" type="number" inputmode="decimal" min="0" step="any">
+            </div>
+          </div>
+          <p class="hint">Leave blank to use your shop settings.</p>
+        </details>
+
+        <div id="message" class="message" role="alert" hidden></div>
+        <button type="submit" class="btn primary wide" id="make">Make listing</button>
+      </form>
+    </section>
+
+    <section class="out" id="result-col" aria-label="Your listing">
+      <div class="tag-wrap" id="tag-wrap">
+        <svg class="string" viewBox="0 0 120 72" aria-hidden="true"><path d="M60 72C60 50 38 44 36 24C34 4 64 -2 68 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <div class="tag is-empty" id="tag">
+          <span class="hole" aria-hidden="true"></span>
+          <p class="price" id="price">—</p>
+          <ul class="lines" id="lines"></ul>
+          <button type="button" class="btn small on-tag" data-copy="price" id="copy-price" hidden>
+            <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy price</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="empty-note" id="empty">Add a photo and the numbers, then choose Make listing. Your price and listing text appear here.</p>
+
+      <div id="result" hidden>
+        <section class="piece">
+          <header>
+            <h2>Title</h2>
+            <button type="button" class="btn small" data-copy="title"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy title</span></button>
+          </header>
+          <p class="title" id="r-title"></p>
+        </section>
+        <section class="piece">
+          <header>
+            <h2>Caption</h2>
+            <button type="button" class="btn small" data-copy="caption"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy caption</span></button>
+          </header>
+          <p class="caption" id="r-caption"></p>
+        </section>
+        <section class="piece">
+          <header>
+            <h2>Tags</h2>
+            <span class="btns">
+              <button type="button" class="btn small" data-copy="tags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy tags</span></button>
+              <button type="button" class="btn small" data-copy="hashtags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy hashtags</span></button>
+            </span>
+          </header>
+          <ul class="chips" id="tags"></ul>
+        </section>
+        <div class="actions">
+          <button type="button" class="btn primary" data-copy="all"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy everything</span></button>
+          <button type="button" class="btn ghost" id="again">Try another version</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="past" aria-labelledby="past-title">
+      <h2 id="past-title">Past listings</h2>
+      <ul class="rows" id="history"></ul>
+      <p class="hint" id="history-empty">Listings you make appear here.</p>
+    </section>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form" autocomplete="off">
+      <h2 id="settings-title">Shop settings</h2>
+      <p class="hint lead-in">Saved once. Every listing uses these, so you only enter the photo, materials and hours.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="s-rate">Your hourly rate (<span class="cur">₹</span>)</label>
+          <input id="s-rate" type="number" inputmode="decimal" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label for="s-margin">Profit margin (%)</label>
+          <input id="s-margin" type="number" inputmode="decimal" min="0" max="500" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-packaging">Packaging per item (<span class="cur">₹</span>)</label>
+          <input id="s-packaging" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-courier">Courier per item (<span class="cur">₹</span>)</label>
+          <input id="s-courier" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-fee">Platform fee (%)</label>
+          <input id="s-fee" type="number" inputmode="decimal" min="0" max="99" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-fixed">Fixed fee per sale (<span class="cur">₹</span>)</label>
+          <input id="s-fixed" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-round">Round prices up to a multiple of</label>
+          <input id="s-round" type="number" inputmode="decimal" min="0.01" step="any" placeholder="1">
+        </div>
+        <div class="field">
+          <label for="s-currency">Currency code</label>
+          <input id="s-currency" type="text" maxlength="3" pattern="[A-Za-z]{3}" placeholder="INR">
+        </div>
+      </div>
+      <p class="hint">Margin is profit on top of materials, packaging and your time. Platform fees are taken from the selling price. Use 0 courier if the buyer pays shipping.</p>
+      <div class="field">
+        <label for="s-voice">How your captions should sound</label>
+        <textarea id="s-voice" rows="3" maxlength="500" placeholder="Warm, minimalist, no hype. Ships across India."></textarea>
+      </div>
+      <div id="settings-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-settings">Save settings</button>
+        <button type="button" class="btn ghost" id="cancel-settings">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+</body>
+</html>

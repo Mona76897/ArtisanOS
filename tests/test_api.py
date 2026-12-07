@@ -172,3 +172,14 @@ def test_negative_override_and_fee_of_100_percent_are_422():
     base = {"materials_cost": "300", "hours": "4"}
     assert post(data=dict(base, courier_cost="-5")).status_code == 422
     assert post(data=dict(base, fee_pct="1")).status_code == 422
+
+
+def test_web_page_is_served_at_root_and_does_not_hide_the_api():
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "text/html" in page.headers["content-type"]
+    assert "Artisan OS" in page.text
+    assert client.get("/app.js").status_code == 200
+    assert client.get("/styles.css").status_code == 200
+    assert client.get("/health").json() == {"status": "ok"}
+    assert client.get("/docs").status_code == 200
