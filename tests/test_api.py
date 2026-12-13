@@ -232,3 +232,107 @@ def test_csv_export_has_a_row_per_listing_and_blocks_formulas(monkeypatch):
     assert rows[1][6] == "Line one, with comma"
     assert rows[1][7] == "'+cmd"
     assert rows[1][3] == "223.0" or rows[1][3] == "223"
+
+
+# ---------------------------------------------------------------- orders
+
+ORDER = {"customer": "Priya", "item": "Flower bouquet", "quoted_price": 800, "materials_cost": 300}
+
+
+def make_order(**extra):
+    r = client.post("/orders", json={**ORDER, **extra})
+    assert r.status_code == 201, r.text
+    return r.json()
+
+
+def test_create_and_list_orders_newest_first():
+    first = make_order()
+    second = make_order(customer="Anu", source="in_person")
+    assert first["status"] == "making" and first["paid_at"] is None
+    listed = client.get("/orders").json()
+    assert [o["id"] for o in listed] == [second["id"], first["id"]]
+    assert listed[0]["source"] == "in_person"
+
+
+def test_create_order_validates():
+    assert client.post("/orders", json={**ORDER, "quoted_price": -1}).status_code == 422
+    assert client.post("/orders", json={**ORDER, "customer": ""}).status_code == 422
+    assert client.post("/orders", json={**ORDER, "source": "tv"}).status_code == 422
+    bad_date = client.post("/orders", json={**ORDER, "due_date": "soon"})
+    assert bad_date.status_code == 422
+    assert "due_date" in bad_date.json()["detail"]
+
+
+def test_order_flow_delivered_then_paid_with_a_friend_price():
+    order = make_order()
+    url = f"/orders/{order['id']}"
+    ready = client.patch(url, json={"status": "delivered"}).json()
+    assert ready["delivered_at"] is not None
+    assert ready["owed"] == 800 and ready["amount"] == 800 and ready["per_hour"] is None
+
+    summary = client.get("/orders/summary").json()
+    assert summary["owed_total"] == 800 and summary["owed_count"] == 1
+
+    paid = client.patch(
+        url,
+        json={"paid": True, "price_charged": 650, "hours": 5, "pay_method": "upi", "pay_ref": "T9"},
+    ).json()
+    assert paid["paid_at"] is not None and paid["pay_ref"] == "T9"
+    assert paid["owed"] == 0 and paid["amount"] == 650 and paid["per_hour"] == 70
+
+    summary = client.get("/orders/summary").json()
+    assert summary["owed_total"] == 0
+    assert summary["avg_hourly"] == 70  # (650 - 300) / 5
+    assert summary["paid_this_month"] == 650 and summary["discounts_this_month"] == 150
+
+
+def test_summary_uses_the_saved_hourly_rate():
+    assert client.get("/orders/summary").json()["planned_rate"] is None
+    client.put("/profile", json={"hourly_rate": 120})
+    assert client.get("/orders/summary").json()["planned_rate"] == 120
+
+
+def test_patch_validates_and_404s_and_can_undo_payment():
+    order = make_order()
+    url = f"/orders/{order['id']}"
+    assert client.patch(url, json={"status": "shipped"}).status_code == 422
+    assert client.patch(url, json={"hours": 0}).status_code == 422
+    assert client.patch("/orders/999", json={"notes": "x"}).status_code == 404
+
+    client.patch(url, json={"paid": True})
+    undone = client.patch(url, json={"paid": False}).json()
+    assert undone["paid_at"] is None
+
+
+def test_blank_hours_clear_the_value():
+    order = make_order()
+    url = f"/orders/{order['id']}"
+    assert client.patch(url, json={"hours": 3}).json()["hours"] == 3
+    assert client.patch(url, json={"hours": ""}).json()["hours"] is None
+
+
+def test_delete_order():
+    order = make_order()
+    assert client.delete(f"/orders/{order['id']}").status_code == 204
+    assert client.get("/orders").json() == []
+    assert client.delete(f"/orders/{order['id']}").status_code == 404
+
+
+def test_starting_one_timer_pauses_the_other():
+    a = make_order(item="Bouquet")
+    b = make_order(item="Keychain")
+    assert client.patch(f"/orders/{a['id']}", json={"timer": "start"}).json()["running"] is True
+    started_b = client.patch(f"/orders/{b['id']}", json={"timer": "start"}).json()
+    assert started_b["running"] is True
+    first = next(o for o in client.get("/orders").json() if o["id"] == a["id"])
+    assert first["running"] is False
+
+
+def test_timer_errors_and_finishing_stops_it():
+    order = make_order()
+    url = f"/orders/{order['id']}"
+    assert client.patch(url, json={"timer": "rewind"}).status_code == 422
+    client.patch(url, json={"timer": "start"})
+    done = client.patch(url, json={"status": "delivered"}).json()
+    assert done["running"] is False and done["timer_started_at"] is None
+    assert client.patch(url, json={"timer": "start"}).status_code == 422

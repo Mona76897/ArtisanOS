@@ -177,7 +177,7 @@ h1 {
 .pair .field { margin-bottom: 0; }
 .pair + .field, .pair + .hint { margin-top: 16px; }
 label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-input[type="number"], input[type="text"], textarea {
+input[type="number"], input[type="text"], input[type="date"], select, textarea {
   width: 100%;
   min-height: 44px;
   padding: 9px 12px;
@@ -189,7 +189,7 @@ input[type="number"], input[type="text"], textarea {
 }
 textarea { resize: vertical; line-height: 1.45; }
 input::placeholder, textarea::placeholder { color: var(--ink-2); opacity: 0.7; }
-input:focus-visible, textarea:focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--hover); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--hover); }
 .hint { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
 
 .more { margin: 0 0 20px; }
@@ -401,6 +401,136 @@ dialog h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
 .btn.danger.armed { color: var(--paper); background: var(--alert); }
 .editor { padding-top: 16px; border-top: 1px solid var(--line); }
 .editor textarea { font-family: var(--text); font-size: 18px; }
+
+/* ---------- tabs and orders ---------- */
+.tabs, .orders { max-width: 1120px; margin: 0 auto; padding-inline: 16px; }
+@media (min-width: 640px) { .tabs, .orders { padding-inline: 32px; } }
+.tabs { display: flex; gap: 22px; margin-bottom: 22px; }
+.tabs a {
+  padding: 8px 2px;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-bottom: 3px solid transparent;
+}
+.tabs a:hover { color: var(--ink); }
+.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--marigold); }
+.tabs a:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+
+.orders { padding-bottom: 72px; }
+.orders-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.orders-head h1 { margin: 0; }
+
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.stat { padding: 16px 18px; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+.stat h2 { margin-bottom: 4px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.stat .big { font-size: 32px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stat .sub { margin-top: 4px; min-height: 1.5em; font-size: 14px; color: var(--ink-2); }
+.stat.owed { color: var(--tag-ink); background: var(--marigold); border-color: transparent; }
+.stat.owed h2, .stat.owed .sub { color: var(--tag-ink); }
+@media (max-width: 760px) { .stats { grid-template-columns: 1fr; } }
+
+.nudge {
+  margin-top: 16px;
+  padding: 10px 14px;
+  font-size: 15px;
+  color: var(--ink-2);
+  background: var(--hover);
+  border-left: 3px solid var(--marigold);
+  border-radius: 0 8px 8px 0;
+}
+.empty-note { margin-top: 28px; max-width: 56ch; font-family: var(--text); font-size: 19px; line-height: 1.5; color: var(--ink-2); }
+
+.group { margin-top: 30px; }
+.group h2 { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; font-size: 18px; font-weight: 700; }
+.group h2 span { font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.order-list { border-top: 1px solid var(--line); }
+.order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "info amount" "info actions";
+  gap: 6px 16px;
+  align-items: center;
+  padding: 14px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.order-info { grid-area: info; min-width: 0; }
+.order-item { font-weight: 700; overflow-wrap: anywhere; }
+.order-meta { margin-top: 2px; font-size: 14px; color: var(--ink-2); }
+.order-meta .late { font-weight: 600; color: var(--alert); }
+.order-meta .good { font-weight: 600; color: var(--ink); }
+.order-amount { grid-area: amount; font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.order-amount small { display: block; font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.order-actions { grid-area: actions; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+@media (max-width: 560px) {
+  .order { grid-template-columns: 1fr; grid-template-areas: "info" "amount" "actions"; }
+  .order-amount { text-align: left; }
+  .order-actions { justify-content: flex-start; }
+}
+
+.lowest { margin-top: 38px; }
+.lowest h2 { margin-bottom: 8px; font-size: 18px; font-weight: 700; }
+.plain-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--line); }
+.plain-row b { font-variant-numeric: tabular-nums; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 16px; }
+.chips button {
+  min-height: 36px;
+  padding: 4px 14px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.chips button[aria-pressed="true"] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.chips button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; }
+.seg label { position: relative; margin: 0; }
+.seg input { position: absolute; opacity: 0; pointer-events: none; }
+.seg span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 18px;
+  font-weight: 600;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.seg input:checked + span { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+.seg input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.check { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; font-size: 16px; }
+.check input { width: 20px; height: 20px; margin: 0; accent-color: var(--ink); }
+.dialog-actions .danger { margin-left: auto; }
+.order-list .btn.small, .lowest .btn.small { min-height: 36px; }
+
+/* ---------- timer ---------- */
+.order-timer { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.order-timer .time { font-weight: 700; font-variant-numeric: tabular-nums; }
+.dot { width: 10px; height: 10px; background: var(--marigold); border: 2px solid var(--ink); border-radius: 50%; }
+.timer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  font-weight: 600;
+  color: var(--tag-ink);
+  background: var(--marigold);
+  border-radius: 12px;
+}
+.timer-bar .clock { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.timer-bar .btn { color: var(--tag-ink); background: transparent; border: 1.5px solid var(--tag-ink); }
+.timer-bar .btn:hover { background: rgba(0, 0, 0, 0.08); }
+.timer-bar .long { flex-basis: 100%; font-size: 14px; font-weight: 600; }
+.timer-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 16px; font-size: 15px; }
 
 @media (max-width: 480px) {
   dialog .pair { grid-template-columns: 1fr; }

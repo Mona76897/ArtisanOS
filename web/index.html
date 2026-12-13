@@ -25,7 +25,12 @@
     <button type="button" class="btn ghost" id="open-settings">Shop settings</button>
   </header>
 
-  <main class="stage">
+  <nav class="tabs" aria-label="Sections">
+    <a href="#listings" id="tab-listings" aria-current="page">Listings</a>
+    <a href="#orders" id="tab-orders">Orders</a>
+  </nav>
+
+  <main class="stage" id="view-listings">
     <section class="bench" aria-labelledby="bench-title">
       <h1 id="bench-title">New listing</h1>
       <div class="modes" role="group" aria-label="How many items">
@@ -192,6 +197,179 @@
     </section>
   </main>
 
+  <main class="orders" id="view-orders" hidden>
+    <div class="orders-head">
+      <h1>Orders</h1>
+      <button type="button" class="btn primary" id="new-order">New order</button>
+    </div>
+
+    <div class="timer-bar" id="timer-bar" hidden>
+      <span class="what" id="timer-bar-what"></span>
+      <span class="clock" id="timer-bar-clock">0:00:00</span>
+      <button type="button" class="btn small" id="timer-bar-pause">Pause</button>
+      <span class="long" id="timer-bar-long" hidden>Running for hours. Pause it if you stopped.</span>
+    </div>
+
+    <div class="stats">
+      <section class="stat" aria-labelledby="st-owed-label">
+        <h2 id="st-owed-label">Owed to you</h2>
+        <p class="big" id="st-owed">–</p>
+        <p class="sub" id="st-owed-sub"></p>
+      </section>
+      <section class="stat" aria-labelledby="st-hourly-label">
+        <h2 id="st-hourly-label">What you really earn per hour</h2>
+        <p class="big" id="st-hourly">–</p>
+        <p class="sub" id="st-hourly-sub"></p>
+      </section>
+      <section class="stat" aria-labelledby="st-month-label">
+        <h2 id="st-month-label">Paid this month</h2>
+        <p class="big" id="st-month">–</p>
+        <p class="sub" id="st-month-sub"></p>
+      </section>
+    </div>
+
+    <p class="nudge" id="nudge" hidden></p>
+    <div id="orders-message" class="message" role="alert" hidden></div>
+    <div id="order-groups"></div>
+    <p class="hint empty-note" id="orders-empty" hidden>No orders yet. When a customer asks for something, choose New order. Mark it delivered, then paid, and this page shows who owes you and what your time really earns.</p>
+
+    <section class="lowest" id="lowest" aria-labelledby="lowest-title" hidden>
+      <h2 id="lowest-title">Earning the least per hour</h2>
+      <ul class="rows" id="lowest-list"></ul>
+    </section>
+  </main>
+
+  <dialog id="order-dialog" aria-labelledby="order-dialog-title">
+    <form id="order-form" autocomplete="off">
+      <h2 id="order-dialog-title">New order</h2>
+      <div class="field lead-in" id="o-from-wrap">
+        <label for="o-from">Start from a past listing (optional)</label>
+        <select id="o-from"><option value="">Choose a listing…</option></select>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="o-item">Item</label>
+          <input id="o-item" type="text" maxlength="120" required>
+        </div>
+        <div class="field">
+          <label for="o-customer">Customer</label>
+          <input id="o-customer" type="text" maxlength="80" required list="customers">
+          <datalist id="customers"></datalist>
+        </div>
+        <div class="field">
+          <label for="o-source">Where it came from</label>
+          <select id="o-source">
+            <option value="instagram">Instagram</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="in_person">In person</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-due">Due date</label>
+          <input id="o-due" type="date">
+        </div>
+        <div class="field">
+          <label for="o-price">Price you quoted (<span class="cur">₹</span>)</label>
+          <input id="o-price" type="number" inputmode="decimal" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label for="o-materials">Materials cost (<span class="cur">₹</span>)</label>
+          <input id="o-materials" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label for="o-notes">Notes</label>
+        <textarea id="o-notes" rows="2" maxlength="500" placeholder="Colours, size, anything the customer asked for"></textarea>
+      </div>
+      <details class="more" id="o-more">
+        <summary>Progress, hours and payment</summary>
+        <div class="pair">
+          <div class="field">
+            <label for="o-status">Progress</label>
+            <select id="o-status">
+              <option value="making">Being made</option>
+              <option value="ready">Ready</option>
+              <option value="delivered">Delivered</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="o-hours">Hours it took</label>
+            <input id="o-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
+          </div>
+        </div>
+        <div class="chips" id="o-hours-chips" aria-label="Quick hours"></div>
+        <div class="timer-line" id="o-timer-line" hidden>
+          <span id="o-timer-text"></span>
+          <button type="button" class="btn small" id="o-timer-use">Use as hours</button>
+          <button type="button" class="btn small ghost" id="o-timer-reset">Reset timer</button>
+        </div>
+        <div class="field">
+          <label for="o-charged">What they actually paid (<span class="cur">₹</span>)</label>
+          <input id="o-charged" type="number" inputmode="decimal" min="0" step="any" placeholder="Same as the quote">
+          <p class="hint">Gave a friend price? Enter the lower amount. It is saved as a discount.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="o-paid"> Paid</label>
+        <div class="pair" id="o-paid-fields" hidden>
+          <div class="field">
+            <label for="o-method">How they paid</label>
+            <select id="o-method">
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="o-ref">UPI reference (optional)</label>
+            <input id="o-ref" type="text" maxlength="80">
+          </div>
+        </div>
+      </details>
+      <div id="order-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-order">Save order</button>
+        <button type="button" class="btn ghost" id="cancel-order">Cancel</button>
+        <button type="button" class="btn ghost danger" id="delete-order" hidden>Delete order</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pay-dialog" aria-labelledby="pay-title">
+    <form id="pay-form" autocomplete="off">
+      <h2 id="pay-title">Mark as paid</h2>
+      <p class="hint lead-in" id="pay-sub"></p>
+      <div class="field">
+        <label for="p-amount">Amount they paid (<span class="cur">₹</span>)</label>
+        <input id="p-amount" type="number" inputmode="decimal" min="0" step="any" required>
+        <p class="hint" id="p-amount-hint">Paid less than you quoted? Enter what you received. It is saved as a discount.</p>
+      </div>
+      <div class="field">
+        <span class="label" id="p-method-label">How they paid</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-method-label">
+          <label><input type="radio" name="p-method" value="upi" checked><span>UPI</span></label>
+          <label><input type="radio" name="p-method" value="cash"><span>Cash</span></label>
+          <label><input type="radio" name="p-method" value="other"><span>Other</span></label>
+        </div>
+      </div>
+      <div class="field" id="p-ref-wrap">
+        <label for="p-ref">UPI reference (optional)</label>
+        <input id="p-ref" type="text" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="p-hours">About how many hours did it take?</label>
+        <input id="p-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
+        <div class="chips" id="p-hours-chips" aria-label="Quick hours"></div>
+        <p class="hint" id="p-timer-hint" hidden></p>
+        <p class="hint">Used to show what you really earn per hour. Leave it empty if you do not know.</p>
+      </div>
+      <div id="pay-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-pay">Save payment</button>
+        <button type="button" class="btn ghost" id="cancel-pay">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="settings" aria-labelledby="settings-title">
     <form id="settings-form" autocomplete="off">
       <h2 id="settings-title">Shop settings</h2>
@@ -245,5 +423,6 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="app.js"></script>
+  <script src="orders.js"></script>
 </body>
 </html>

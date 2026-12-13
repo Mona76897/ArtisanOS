@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
+from core.orders import Order, OrderIn, OrderPatch, Summary, apply_patch, new_order, summarize
 from core.pricing import PriceBreakdown, calculate_price
 from core.profile import SellerProfile
 from core.storage import SavedListing, SQLiteStorage, Storage
@@ -116,6 +117,64 @@ def edit_listing(
 def remove_listing(listing_id: int, storage: Storage = Depends(get_storage)) -> Response:
     if not storage.delete_listing(listing_id):
         raise HTTPException(status_code=404, detail="That listing no longer exists")
+    return Response(status_code=204)
+
+
+def invalid(exc: ValueError) -> HTTPException:
+    """Turn a validation error into a short, readable 422."""
+    errors = exc.errors() if hasattr(exc, "errors") else []
+    if errors:
+        first = errors[0]
+        where = ".".join(str(p) for p in first.get("loc", ()) if p != "body")
+        message = str(first.get("msg", "invalid value")).removeprefix("Value error, ")
+        return HTTPException(status_code=422, detail=f"{where}: {message}" if where else message)
+    return HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/orders", response_model=Order, status_code=201)
+def create_order(order: OrderIn, storage: Storage = Depends(get_storage)) -> Order:
+    try:
+        data = new_order(order)
+    except ValueError as exc:
+        raise invalid(exc) from None
+    return storage.add_order(data)
+
+
+@app.get("/orders", response_model=list[Order])
+def read_orders(storage: Storage = Depends(get_storage)) -> list[Order]:
+    return storage.list_orders()
+
+
+@app.get("/orders/summary", response_model=Summary)
+def orders_summary(storage: Storage = Depends(get_storage)) -> Summary:
+    profile = storage.get_profile()
+    return summarize(storage.list_orders(), profile.hourly_rate if profile else None)
+
+
+@app.patch("/orders/{order_id}", response_model=Order)
+def edit_order(order_id: int, patch: OrderPatch, storage: Storage = Depends(get_storage)) -> Order:
+    current = storage.get_order(order_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    try:
+        updated = apply_patch(current, patch)
+    except ValueError as exc:
+        raise invalid(exc) from None
+    if patch.timer == "start":
+        # You can only work on one thing at a time, so starting one timer pauses the others.
+        for other in storage.list_orders():
+            if other.id != order_id and other.running:
+                storage.update_order(other.id, apply_patch(other, OrderPatch(timer="pause")))
+    saved = storage.update_order(order_id, updated)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    return saved
+
+
+@app.delete("/orders/{order_id}", status_code=204)
+def remove_order(order_id: int, storage: Storage = Depends(get_storage)) -> Response:
+    if not storage.delete_order(order_id):
+        raise HTTPException(status_code=404, detail="That order no longer exists")
     return Response(status_code=204)
 
 

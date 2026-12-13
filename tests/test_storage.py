@@ -95,3 +95,23 @@ def test_one_user_cannot_touch_anothers_listing(storage):
     assert storage.update_listing(listing_id, make_listing("Other"), user_id="b") is None
     assert storage.delete_listing(listing_id, user_id="b") is False
     assert storage.get_listing(listing_id, user_id="a") is not None
+
+
+def test_orders_roundtrip_update_delete_and_isolation(storage):
+    from core.orders import OrderIn, new_order
+
+    data = new_order(OrderIn(customer="Priya", item="Bouquet", quoted_price=800))
+    order = storage.add_order(data, user_id="a")
+    assert order.id and order.created_at
+    assert storage.get_order(order.id, user_id="a").item == "Bouquet"
+    assert storage.get_order(order.id, user_id="b") is None
+    assert [o.id for o in storage.list_orders(user_id="a")] == [order.id]
+    assert storage.list_orders(user_id="b") == []
+
+    changed = data.model_copy(update={"notes": "red and blue"})
+    assert storage.update_order(order.id, changed, user_id="a").notes == "red and blue"
+    assert storage.update_order(order.id, changed, user_id="b") is None
+
+    assert storage.delete_order(order.id, user_id="b") is False
+    assert storage.delete_order(order.id, user_id="a") is True
+    assert storage.get_order(order.id, user_id="a") is None

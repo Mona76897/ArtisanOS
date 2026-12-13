@@ -857,4 +857,4 @@ async function init() {
   loadHistory();
 }
 
-init();
+const appReady = init();

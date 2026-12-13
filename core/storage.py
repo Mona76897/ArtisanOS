@@ -16,6 +16,7 @@ from typing import Protocol
 from pydantic import BaseModel
 
 from core.listing import Listing
+from core.orders import Order, OrderData
 from core.pricing import PriceBreakdown
 from core.profile import SellerProfile
 
@@ -53,6 +54,18 @@ class Storage(Protocol):
 
     def delete_listing(self, listing_id: int, user_id: str = DEFAULT_USER) -> bool: ...
 
+    def add_order(self, data: OrderData, user_id: str = DEFAULT_USER) -> Order: ...
+
+    def list_orders(self, user_id: str = DEFAULT_USER, limit: int = 500) -> list[Order]: ...
+
+    def get_order(self, order_id: int, user_id: str = DEFAULT_USER) -> Order | None: ...
+
+    def update_order(
+        self, order_id: int, data: OrderData, user_id: str = DEFAULT_USER
+    ) -> Order | None: ...
+
+    def delete_order(self, order_id: int, user_id: str = DEFAULT_USER) -> bool: ...
+
 
 class SQLiteStorage:
     """One short-lived connection per operation, so it is safe with FastAPI's thread pool."""
@@ -75,6 +88,13 @@ class SQLiteStorage:
                     notes TEXT NOT NULL DEFAULT ''
                 );
                 CREATE INDEX IF NOT EXISTS idx_listings_user ON listings (user_id, id DESC);
+                CREATE TABLE IF NOT EXISTS orders (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    data TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id, id DESC);
                 """
             )
 
@@ -159,5 +179,56 @@ class SQLiteStorage:
         with closing(self._connect()) as conn, conn:
             cur = conn.execute(
                 "DELETE FROM listings WHERE id = ? AND user_id = ?", (listing_id, user_id)
+            )
+        return cur.rowcount > 0
+
+    # ---- orders: stored as one JSON document each, so a document database fits just as well ----
+
+    @staticmethod
+    def _to_order(row) -> Order:
+        return Order(id=row[0], created_at=row[1], **json.loads(row[2]))
+
+    def add_order(self, data: OrderData, user_id: str = DEFAULT_USER) -> Order:
+        created = datetime.now(UTC).isoformat()
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "INSERT INTO orders (user_id, created_at, data) VALUES (?, ?, ?)",
+                (user_id, created, data.model_dump_json()),
+            )
+            order_id = int(cur.lastrowid)
+        return Order(id=order_id, created_at=created, **data.model_dump())
+
+    def list_orders(self, user_id: str = DEFAULT_USER, limit: int = 500) -> list[Order]:
+        limit = max(1, min(limit, 1000))
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, created_at, data FROM orders "
+                "WHERE user_id = ? ORDER BY id DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        return [self._to_order(r) for r in rows]
+
+    def get_order(self, order_id: int, user_id: str = DEFAULT_USER) -> Order | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, created_at, data FROM orders WHERE id = ? AND user_id = ?",
+                (order_id, user_id),
+            ).fetchone()
+        return self._to_order(row) if row else None
+
+    def update_order(
+        self, order_id: int, data: OrderData, user_id: str = DEFAULT_USER
+    ) -> Order | None:
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "UPDATE orders SET data = ? WHERE id = ? AND user_id = ?",
+                (data.model_dump_json(), order_id, user_id),
+            )
+        return self.get_order(order_id, user_id) if cur.rowcount else None
+
+    def delete_order(self, order_id: int, user_id: str = DEFAULT_USER) -> bool:
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "DELETE FROM orders WHERE id = ? AND user_id = ?", (order_id, user_id)
             )
         return cur.rowcount > 0

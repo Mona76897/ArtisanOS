@@ -1,0 +1,580 @@
+"use strict";
+
+/* Orders: who ordered what, who still owes you, and what your time really earns.
+   Shares helpers ($, api, money, toast, showError ...) with app.js, which loads first. */
+
+const HOURS_CHIPS = [1, 2, 3, 5, 8];
+const SOURCE_NAMES = {
+  instagram: "Instagram",
+  whatsapp: "WhatsApp",
+  in_person: "In person",
+  other: "Other",
+};
+
+const ordersState = { list: [], editing: null, paying: null, listings: null, fetchedAt: Date.now() };
+const LONG_RUN_SECONDS = 4 * 3600;
+const ordersMessage = $("#orders-message");
+const orderDialog = $("#order-dialog");
+const orderMessage = $("#order-message");
+const payDialog = $("#pay-dialog");
+const payMessage = $("#pay-message");
+
+/* ---------- small helpers ---------- */
+
+function el(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const wholeMoney = (value) => money(Math.round(value));
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function daysAgo(iso) {
+  return Math.round((startOfDay(new Date()) - startOfDay(new Date(iso))) / 86400000);
+}
+
+function dueDate(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d);
+}
+
+function shortDate(date) {
+  return date.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function whenText(days) {
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  return `${days} days ago`;
+}
+
+/* Seconds on the clock now: what the server counted when we loaded, plus the time since. */
+function liveSeconds(o) {
+  const extra = o.running ? Math.max(0, (Date.now() - ordersState.fetchedAt) / 1000) : 0;
+  return Math.floor(o.tracked_seconds + extra);
+}
+
+function clockText(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
+
+function shortTime(seconds) {
+  if (seconds > 0 && seconds < 60) return "under 1m";
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h > 0 ? `${h}h ${String(m).padStart(2, "0")}m` : `${m}m`;
+}
+
+function sendPatch(id, body) {
+  return api(`/orders/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/* ---------- tabs ---------- */
+
+function route() {
+  const onOrders = location.hash === "#orders";
+  $("#view-listings").hidden = onOrders;
+  $("#view-orders").hidden = !onOrders;
+  const current = onOrders ? $("#tab-orders") : $("#tab-listings");
+  const other = onOrders ? $("#tab-listings") : $("#tab-orders");
+  current.setAttribute("aria-current", "page");
+  other.removeAttribute("aria-current");
+  if (onOrders) loadOrders();
+}
+window.addEventListener("hashchange", route);
+
+/* ---------- loading and drawing ---------- */
+
+async function loadOrders() {
+  await appReady;
+  clearMessage(ordersMessage);
+  try {
+    const [list, summary] = await Promise.all([api("/orders"), api("/orders/summary")]);
+    ordersState.list = list;
+    ordersState.fetchedAt = Date.now();
+    renderStats(summary);
+    renderGroups(list);
+    renderLowest(summary.lowest);
+    renderTimerBar();
+    tick();
+    $("#orders-empty").hidden = list.length > 0;
+    $("#customers").replaceChildren(
+      ...[...new Set(list.map((o) => o.customer))].map((name) => {
+        const option = el("option");
+        option.value = name;
+        return option;
+      }),
+    );
+  } catch (err) {
+    showError(err, ordersMessage);
+  }
+}
+
+const isOwed = (o) => o.status === "delivered" && !o.paid_at;
+
+function renderStats(s) {
+  const owedOrders = ordersState.list.filter(isOwed);
+  $("#st-owed").textContent = money(s.owed_total);
+  $("#st-owed").closest(".stat").classList.toggle("owed", s.owed_total > 0);
+  if (owedOrders.length === 0) {
+    $("#st-owed-sub").textContent = "Nobody owes you right now.";
+  } else {
+    const oldest = Math.max(...owedOrders.map((o) => daysAgo(o.delivered_at || o.created_at)));
+    $("#st-owed-sub").textContent =
+      `${plural(owedOrders.length, "order")}` +
+      (oldest > 0 ? `, oldest waiting ${plural(oldest, "day")}` : "");
+  }
+
+  if (s.avg_hourly === null) {
+    $("#st-hourly").textContent = "–";
+    $("#st-hourly-sub").textContent = "Add hours when you mark an order as paid to see this.";
+  } else {
+    $("#st-hourly").textContent = `${wholeMoney(s.avg_hourly)}/h`;
+    let versus = "";
+    if (s.planned_rate) {
+      const diff = s.avg_hourly - s.planned_rate;
+      if (diff < -0.5) versus = `${wholeMoney(-diff)} below the ${wholeMoney(s.planned_rate)} you plan. `;
+      else if (diff > 0.5) versus = `${wholeMoney(diff)} above the ${wholeMoney(s.planned_rate)} you plan. `;
+      else versus = `About the ${wholeMoney(s.planned_rate)} you plan. `;
+    }
+    $("#st-hourly-sub").textContent = `${versus}From ${plural(s.orders_with_hours, "paid order")} with hours.`;
+  }
+
+  $("#st-month").textContent = money(s.paid_this_month);
+  $("#st-month-sub").textContent =
+    s.discounts_this_month > 0 ? `${money(s.discounts_this_month)} given away as discounts.` : "";
+
+  const nudge = $("#nudge");
+  nudge.hidden = s.missing_hours === 0;
+  if (s.missing_hours > 0) {
+    const one = s.missing_hours === 1;
+    nudge.textContent =
+      `${plural(s.missing_hours, "paid order")} ${one ? "has" : "have"} no hours, ` +
+      `so ${one ? "it is" : "they are"} left out of your hourly figure. Use Add hours on those orders.`;
+  }
+}
+
+const GROUPS = [
+  { title: "Waiting for payment", test: isOwed },
+  { title: "Ready to hand over", test: (o) => o.status === "ready" && !o.paid_at },
+  { title: "Being made", test: (o) => o.status === "making" && !o.paid_at },
+  { title: "Paid", test: (o) => Boolean(o.paid_at), limit: 15 },
+];
+
+function byDueDate(a, b) {
+  if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date) || b.id - a.id;
+  if (a.due_date) return -1;
+  if (b.due_date) return 1;
+  return b.id - a.id;
+}
+
+function renderGroups(list) {
+  const nodes = [];
+  for (const group of GROUPS) {
+    let items = list.filter(group.test);
+    if (items.length === 0) continue;
+    if (group.title === "Ready to hand over" || group.title === "Being made") items.sort(byDueDate);
+    const total = items.length;
+    if (group.limit) items = items.slice(0, group.limit);
+
+    const section = el("section", "group");
+    const heading = el("h2", "", group.title);
+    heading.append(el("span", "", total > items.length ? `${items.length} of ${total}` : String(total)));
+    const ul = el("ul", "order-list");
+    ul.append(...items.map(orderRow));
+    section.append(heading, ul);
+    nodes.push(section);
+  }
+  $("#order-groups").replaceChildren(...nodes);
+}
+
+function orderRow(o) {
+  const li = el("li", "order");
+  const info = el("div", "order-info");
+  info.append(el("div", "order-item", o.item));
+
+  const meta = el("div", "order-meta");
+  meta.append(`${o.customer} · ${SOURCE_NAMES[o.source] || o.source}`);
+  const addPart = (text, className) => {
+    meta.append(" · ");
+    meta.append(className ? el("span", className, text) : text);
+  };
+  if (o.paid_at) {
+    addPart(`paid ${shortDate(new Date(o.paid_at))}`);
+    if (o.per_hour !== null) addPart(`${wholeMoney(o.per_hour)}/hour`, "good");
+    else addPart("hours not added");
+  } else if (isOwed(o)) {
+    const days = daysAgo(o.delivered_at || o.created_at);
+    addPart(`delivered ${whenText(days)}`, days >= 7 ? "late" : "");
+  } else if (o.due_date) {
+    const due = dueDate(o.due_date);
+    const late = due < startOfDay(new Date());
+    addPart(`${late ? "was due" : "due"} ${shortDate(due)}`, late ? "late" : "");
+  }
+  info.append(meta);
+  if (!o.paid_at && o.status !== "delivered") info.append(timerControls(o));
+
+  const amount = el("div", "order-amount", money(o.amount));
+  if (o.price_charged !== null && o.price_charged !== o.quoted_price) {
+    amount.append(el("small", "", `quoted ${money(o.quoted_price)}`));
+  }
+
+  const actions = el("div", "order-actions");
+  const action = (label, handler, primary = false) => {
+    const b = el("button", `btn small${primary ? " primary" : ""}`, label);
+    b.type = "button";
+    b.addEventListener("click", handler);
+    actions.append(b);
+  };
+  if (isOwed(o)) action("Mark paid", () => openPayDialog(o), true);
+  else if (o.status === "ready" && !o.paid_at) action("Mark delivered", () => advance(o, "delivered"), true);
+  else if (o.status === "making" && !o.paid_at) action("Mark ready", () => advance(o, "ready"), true);
+  else if (o.paid_at && o.per_hour === null) action("Add hours", () => openOrderDialog(o, "hours"), true);
+  action("Edit", () => openOrderDialog(o));
+
+  li.append(info, amount, actions);
+  return li;
+}
+
+/* ---------- timer ---------- */
+
+async function timerAction(o, action) {
+  clearMessage(ordersMessage);
+  try {
+    await sendPatch(o.id, { timer: action });
+    toast(action === "start" ? "Timer started" : action === "pause" ? "Timer paused" : "Timer reset");
+    await loadOrders();
+  } catch (err) {
+    showError(err, ordersMessage);
+  }
+}
+
+function timerControls(o) {
+  const box = el("div", "order-timer");
+  if (o.running) box.append(el("span", "dot"));
+  if (o.tracked_seconds > 0 || o.running) {
+    const time = el("span", "time");
+    time.dataset.timer = String(o.id);
+    time.textContent = o.running ? clockText(liveSeconds(o)) : shortTime(o.tracked_seconds);
+    box.append(time);
+  }
+  const label = o.running ? "Pause" : o.tracked_seconds > 0 ? "Resume" : "Start timer";
+  const button = el("button", "btn small", label);
+  button.type = "button";
+  button.setAttribute("aria-label", `${label}: ${o.item} for ${o.customer}`);
+  button.addEventListener("click", () => timerAction(o, o.running ? "pause" : "start"));
+  box.append(button);
+  return box;
+}
+
+const runningOrder = () => ordersState.list.find((o) => o.running);
+
+function renderTimerBar() {
+  const o = runningOrder();
+  $("#timer-bar").hidden = !o;
+  if (o) $("#timer-bar-what").textContent = `Working on ${o.item} for ${o.customer}`;
+}
+
+$("#timer-bar-pause").addEventListener("click", () => {
+  const o = runningOrder();
+  if (o) timerAction(o, "pause");
+});
+
+function tick() {
+  if ($("#view-orders").hidden) return;
+  const o = runningOrder();
+  if (!o) return;
+  const seconds = liveSeconds(o);
+  $("#timer-bar-clock").textContent = clockText(seconds);
+  $("#timer-bar-long").hidden = seconds < LONG_RUN_SECONDS;
+  for (const node of $$(`[data-timer='${o.id}']`)) node.textContent = clockText(seconds);
+}
+setInterval(tick, 1000);
+
+function renderLowest(lowest) {
+  $("#lowest").hidden = lowest.length === 0;
+  $("#lowest-list").replaceChildren(
+    ...lowest.map((low) => {
+      const li = el("li", "plain-row");
+      li.append(el("span", "", `${low.item} for ${low.customer}`), el("b", "", `${wholeMoney(low.per_hour)}/hour`));
+      return li;
+    }),
+  );
+}
+
+async function advance(o, status) {
+  clearMessage(ordersMessage);
+  try {
+    await sendPatch(o.id, { status });
+    toast(status === "delivered" ? "Marked as delivered" : "Marked as ready");
+    await loadOrders();
+  } catch (err) {
+    showError(err, ordersMessage);
+  }
+}
+
+/* ---------- hours chips ---------- */
+
+function buildChips(container, input) {
+  const sync = () => {
+    for (const b of $$("button", container)) {
+      const on = input.value !== "" && Number(input.value) === Number(b.dataset.hours);
+      b.setAttribute("aria-pressed", String(on));
+    }
+  };
+  container.replaceChildren(
+    ...HOURS_CHIPS.map((h) => {
+      const b = el("button", "", `${h}h`);
+      b.type = "button";
+      b.dataset.hours = String(h);
+      b.addEventListener("click", () => {
+        input.value = String(h);
+        sync();
+      });
+      return b;
+    }),
+  );
+  input.addEventListener("input", sync);
+  return sync;
+}
+
+const syncOrderChips = buildChips($("#o-hours-chips"), $("#o-hours"));
+const syncPayChips = buildChips($("#p-hours-chips"), $("#p-hours"));
+
+/* ---------- order dialog (new and edit) ---------- */
+
+async function fillListingChoices() {
+  const select = $("#o-from");
+  if (!ordersState.listings) {
+    try {
+      ordersState.listings = await api("/listings?limit=30");
+    } catch {
+      ordersState.listings = [];
+    }
+  }
+  select.replaceChildren(el("option", "", "Choose a listing…"));
+  select.firstChild.value = "";
+  ordersState.listings.forEach((item, index) => {
+    const option = el("option", "", `${item.listing.title}, ${money(item.price.price, item.price.currency)}`);
+    option.value = String(index);
+    select.append(option);
+  });
+}
+
+$("#o-from").addEventListener("change", (e) => {
+  const item = ordersState.listings?.[Number(e.target.value)];
+  if (!item) return;
+  $("#o-item").value = item.listing.title.slice(0, 120);
+  $("#o-price").value = item.price.price;
+  $("#o-materials").value = item.price.materials;
+});
+
+$("#o-paid").addEventListener("change", () => {
+  $("#o-paid-fields").hidden = !$("#o-paid").checked;
+});
+
+let orderDeleteTimer;
+function disarmOrderDelete() {
+  clearTimeout(orderDeleteTimer);
+  const button = $("#delete-order");
+  button.classList.remove("armed");
+  button.textContent = "Delete order";
+}
+
+function openOrderDialog(order, focus = "") {
+  ordersState.editing = order ? order.id : null;
+  clearMessage(orderMessage);
+  disarmOrderDelete();
+  $("#order-dialog-title").textContent = order ? "Edit order" : "New order";
+  $("#save-order").textContent = order ? "Save changes" : "Save order";
+  $("#o-from-wrap").hidden = Boolean(order);
+  $("#delete-order").hidden = !order;
+  $("#o-more").open = Boolean(order);
+
+  $("#o-item").value = order?.item ?? "";
+  $("#o-customer").value = order?.customer ?? "";
+  $("#o-source").value = order?.source ?? "instagram";
+  $("#o-due").value = order?.due_date ?? "";
+  $("#o-price").value = order?.quoted_price ?? "";
+  $("#o-materials").value = order?.materials_cost || "";
+  $("#o-notes").value = order?.notes ?? "";
+  $("#o-status").value = order?.status ?? "making";
+  $("#o-hours").value = order?.hours ?? "";
+  $("#o-charged").value = order?.price_charged ?? "";
+  $("#o-paid").checked = Boolean(order?.paid_at);
+  $("#o-paid-fields").hidden = !order?.paid_at;
+  $("#o-method").value = order?.pay_method ?? "upi";
+  $("#o-ref").value = order?.pay_ref ?? "";
+  syncOrderChips();
+  const line = $("#o-timer-line");
+  line.hidden = !order || (order.tracked_seconds === 0 && !order.running);
+  if (!line.hidden) {
+    $("#o-timer-text").textContent =
+      `Timer counted ${shortTime(order.tracked_seconds)}${order.running ? " so far" : ""}.`;
+    $("#o-timer-use").hidden = order.tracked_hours === null;
+  }
+
+  if (!order) fillListingChoices();
+  orderDialog.showModal();
+  if (focus === "hours") $("#o-hours").focus();
+}
+
+$("#o-timer-use").addEventListener("click", () => {
+  const order = ordersState.list.find((o) => o.id === ordersState.editing);
+  if (!order || order.tracked_hours === null) return;
+  $("#o-hours").value = String(order.tracked_hours);
+  syncOrderChips();
+  toast("Hours filled from the timer");
+});
+
+$("#o-timer-reset").addEventListener("click", async () => {
+  const order = ordersState.list.find((o) => o.id === ordersState.editing);
+  if (!order) return;
+  try {
+    await sendPatch(order.id, { timer: "reset" });
+    orderDialog.close();
+    toast("Timer reset");
+    await loadOrders();
+  } catch (err) {
+    showError(err, orderMessage);
+  }
+});
+
+$("#new-order").addEventListener("click", () => openOrderDialog(null));
+$("#cancel-order").addEventListener("click", () => orderDialog.close());
+
+$("#order-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage(orderMessage);
+  const base = {
+    customer: $("#o-customer").value.trim(),
+    item: $("#o-item").value.trim(),
+    source: $("#o-source").value,
+    quoted_price: Number($("#o-price").value),
+    materials_cost: numberOr("#o-materials", 0),
+    due_date: $("#o-due").value || null,
+    notes: $("#o-notes").value.trim(),
+  };
+  const paid = $("#o-paid").checked;
+  const editing = ordersState.editing;
+  const request = editing
+    ? sendPatch(editing, {
+        ...base,
+        status: $("#o-status").value,
+        hours: $("#o-hours").value.trim(),
+        price_charged: $("#o-charged").value.trim(),
+        paid,
+        pay_method: paid ? $("#o-method").value : "",
+        pay_ref: paid ? $("#o-ref").value.trim() : "",
+      })
+    : api("/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(base),
+      });
+  const save = $("#save-order");
+  save.disabled = true;
+  try {
+    await request;
+    orderDialog.close();
+    toast(editing ? "Order saved" : "Order added");
+    await loadOrders();
+  } catch (err) {
+    showError(err, orderMessage);
+  } finally {
+    save.disabled = false;
+  }
+});
+
+$("#delete-order").addEventListener("click", async () => {
+  const button = $("#delete-order");
+  if (!button.classList.contains("armed")) {
+    button.classList.add("armed");
+    button.textContent = "Click again to delete";
+    orderDeleteTimer = setTimeout(disarmOrderDelete, 3500);
+    return;
+  }
+  disarmOrderDelete();
+  try {
+    await api(`/orders/${ordersState.editing}`, { method: "DELETE" });
+    orderDialog.close();
+    toast("Order deleted");
+    await loadOrders();
+  } catch (err) {
+    if (err.status === 404) {
+      orderDialog.close();
+      await loadOrders();
+    } else {
+      showError(err, orderMessage);
+    }
+  }
+});
+
+/* ---------- mark as paid ---------- */
+
+const payMethod = () => $("input[name='p-method']:checked").value;
+
+function showRefField() {
+  $("#p-ref-wrap").hidden = payMethod() !== "upi";
+}
+$$("input[name='p-method']").forEach((radio) => radio.addEventListener("change", showRefField));
+
+function openPayDialog(order) {
+  ordersState.paying = order.id;
+  clearMessage(payMessage);
+  $("#pay-sub").textContent = `${order.item} for ${order.customer}. You quoted ${money(order.quoted_price)}.`;
+  $("#p-amount").value = order.amount;
+  $("#p-hours").value = order.hours ?? order.tracked_hours ?? "";
+  const hint = $("#p-timer-hint");
+  hint.hidden = order.tracked_hours === null;
+  if (!hint.hidden) {
+    hint.textContent = `Your timer counted ${shortTime(order.tracked_seconds)}${
+      order.hours !== null && order.hours !== order.tracked_hours ? `. You had saved ${order.hours} hours.` : "."
+    } Change it if the timer missed some work.`;
+  }
+  $("#p-ref").value = "";
+  $("input[name='p-method'][value='upi']").checked = true;
+  showRefField();
+  syncPayChips();
+  payDialog.showModal();
+}
+
+$("#cancel-pay").addEventListener("click", () => payDialog.close());
+
+$("#pay-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage(payMessage);
+  const save = $("#save-pay");
+  save.disabled = true;
+  try {
+    await sendPatch(ordersState.paying, {
+      paid: true,
+      price_charged: Number($("#p-amount").value),
+      pay_method: payMethod(),
+      pay_ref: payMethod() === "upi" ? $("#p-ref").value.trim() : "",
+      hours: $("#p-hours").value.trim(),
+    });
+    payDialog.close();
+    toast("Marked as paid");
+    await loadOrders();
+  } catch (err) {
+    showError(err, payMessage);
+  } finally {
+    save.disabled = false;
+  }
+});
+
+route();
