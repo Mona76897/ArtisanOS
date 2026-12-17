@@ -1,28 +1,72 @@
 :root {
-  --paper: #f1f2f7;
-  --surface: #ffffff;
-  --ink: #1b1f3b;
-  --ink-2: #4a4f72;
-  --line: #d5d8e6;
-  --hover: #e6e8f2;
-  --marigold: #f5b335;
+  --paper: #e8edf2;
+  --surface: #fbfcfd;
+  --ink: #16213f;
+  --ink-2: #4a5675;
+  --line: #cdd5e0;
+  --hover: #dde4ec;
+  --stitch: #16213f;
+  --thread: #c2412d;
+  --marigold: #f2b233;
   --tag-ink: #1b1f3b;
   --alert: #b3261e;
-  --display: "Bricolage Grotesque", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --display: "Figtree", "Noto Sans Tamil", ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
+  --head: "Young Serif", "Figtree", "Noto Serif Tamil", Georgia, serif;
   --text: "Newsreader", Georgia, "Times New Roman", serif;
+  --hand: "Caveat", "Segoe Print", cursive;
   color-scheme: light dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #12152b;
-    --surface: #1b1f3b;
-    --ink: #eceef8;
-    --ink-2: #a9aecb;
-    --line: #353a63;
-    --hover: #232850;
+    --paper: #0f1a33;
+    --surface: #172447;
+    --ink: #f3efe4;
+    --ink-2: #aeb7d2;
+    --line: #2f3f6b;
+    --hover: #1f2e57;
+    --stitch: #f3efe4;
+    --thread: #ef6a4f;
     --alert: #ff8a80;
   }
+}
+
+/* ---------- themes (chosen in the header; no choice = follow the device) ---------- */
+:root[data-theme="linen"] {
+  --paper: #e8edf2; --surface: #fbfcfd; --ink: #16213f; --ink-2: #4a5675;
+  --line: #cdd5e0; --hover: #dde4ec; --marigold: #f5b335; --tag-ink: #1b1f3b; --alert: #b3261e;
+  color-scheme: light;
+  --stitch: #16213f; --thread: #c2412d;
+}
+:root[data-theme="boro"] {
+  --paper: #0f1a33; --surface: #172447; --ink: #f3efe4; --ink-2: #aeb7d2;
+  --line: #2f3f6b; --hover: #1f2e57; --marigold: #f5b335; --tag-ink: #10151a; --alert: #ff8a80;
+  color-scheme: dark;
+  --stitch: #f3efe4; --thread: #ef6a4f;
+}
+:root[data-theme="sage"] {
+  --paper: #eef2ec; --surface: #fbfdfb; --ink: #1f2e24; --ink-2: #4b6052;
+  --line: #cfdbd0; --hover: #e0e9e1; --marigold: #e2a93b; --tag-ink: #1b1f3b; --alert: #b3261e;
+  color-scheme: light;
+  --stitch: #1f2e24; --thread: #b8452f;
+}
+:root[data-theme="rose"] {
+  --paper: #f8eff1; --surface: #fffafb; --ink: #3b1f2a; --ink-2: #74505d;
+  --line: #e8d3d9; --hover: #f1e0e5; --marigold: #eea63f; --tag-ink: #1b1f3b; --alert: #b3261e;
+  color-scheme: light;
+  --stitch: #3b1f2a; --thread: #b23a52;
+}
+:root[data-theme="clay"] {
+  --paper: #f3ece4; --surface: #fffdfa; --ink: #33241c; --ink-2: #6a5649;
+  --line: #ddcfc2; --hover: #ebe0d4; --marigold: #d9822b; --tag-ink: #1b1f3b; --alert: #b3261e;
+  color-scheme: light;
+  --stitch: #33241c; --thread: #b5471f;
+}
+:root[data-theme="ocean"] {
+  --paper: #0e1c24; --surface: #152a35; --ink: #e6f1f5; --ink-2: #9db8c4;
+  --line: #2c4856; --hover: #1b3541; --marigold: #5fc9b8; --tag-ink: #10151a; --alert: #ff8a80;
+  color-scheme: dark;
+  --stitch: #e6f1f5; --thread: #f2866b;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -548,3 +592,67 @@ dialog h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
 }
 
 #batch-drop { aspect-ratio: auto; min-height: 150px; margin-bottom: 0; }
+
+.head-actions { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.quote-price { margin: 0.9rem 0 0.5rem; font-size: 1.1rem; }
+#quote-text { width: 100%; }
+#quote-result { margin-top: 0.4rem; }
+
+.top-actions { display: flex; align-items: center; gap: 0.6rem; }
+.theme-pick { display: flex; align-items: center; }
+.theme-pick select { min-height: 44px; padding: 0 0.7rem; font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 12px; }
+.brand .mark circle { fill: var(--marigold); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- the handmade layer: boro cloth, running stitches, thread ---------- */
+h1, h2, .brand span, dialog h2, .stat .big, .stat strong { font-family: var(--head); font-weight: 400; letter-spacing: 0; }
+h1 { font-size: 34px; }
+.brand span { font-size: 24px; }
+
+/* rows of running stitch across the whole page, like mended indigo cloth */
+body::before {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--stitch); opacity: 0.09;
+  -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 17px), repeating-linear-gradient(180deg, transparent 0 41px, #000 41px 43px);
+  -webkit-mask-composite: source-in;
+  mask-image: repeating-linear-gradient(90deg, #000 0 9px, transparent 9px 17px), repeating-linear-gradient(180deg, transparent 0 41px, #000 41px 43px);
+  mask-composite: intersect;
+}
+/* a loose ball of yarn resting in the corner */
+body::after {
+  content: ""; position: fixed; right: -30px; bottom: -20px; width: 300px; height: 300px; z-index: -1; pointer-events: none;
+  background: var(--thread); opacity: 0.16;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22100%22%20r%3D%2268%22/%3E%3Cpath%20d%3D%22M28%2078Q90%2038%20152%2082M22%20112Q90%2070%20158%20114M32%20146Q90%20106%20150%20142M58%2044Q104%20100%2062%20158M104%2034Q150%20100%20108%20166%22/%3E%3Cpath%20d%3D%22M150%20150C196%20168%20152%20196%20120%20186S60%20198%2014%20188%22/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22100%22%20r%3D%2268%22/%3E%3Cpath%20d%3D%22M28%2078Q90%2038%20152%2082M22%20112Q90%2070%20158%20114M32%20146Q90%20106%20150%20142M58%2044Q104%20100%2062%20158M104%2034Q150%20100%20108%20166%22/%3E%3Cpath%20d%3D%22M150%20150C196%20168%20152%20196%20120%20186S60%20198%2014%20188%22/%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media (max-width: 639px) { body::after { width: 190px; height: 190px; right: -40px; } }
+
+/* cards and dialogs are sewn patches: a running stitch just inside the edge */
+.stat, dialog, .batch-item, .lowest { outline: 2px dashed color-mix(in srgb, var(--stitch) 38%, transparent); outline-offset: -8px; }
+dialog { border-width: 2px; box-shadow: 6px 6px 0 color-mix(in srgb, var(--thread) 85%, transparent); }
+dialog::backdrop { background: color-mix(in srgb, var(--paper) 78%, #000 22%); opacity: 0.88; }
+.stat { padding: 22px 24px; }
+.stat.owed { outline-color: color-mix(in srgb, var(--tag-ink) 55%, transparent); }
+
+/* tabs sit on a thread */
+.tabs { border-bottom: 2px dashed color-mix(in srgb, var(--stitch) 30%, transparent); }
+.tabs a { margin-bottom: -2px; font-size: 17px; }
+.tabs a[aria-current="page"] { border-bottom: 3px solid var(--thread); }
+
+/* buttons */
+.btn.primary { box-shadow: 3px 3px 0 var(--thread); }
+.btn.primary:active { box-shadow: 1px 1px 0 var(--thread); transform: translate(2px, 2px); }
+
+/* empty-state notes get a yarn ball and a hand-written voice */
+.empty-note { position: relative; min-height: 84px; padding-left: 92px; font-family: var(--hand); font-size: 26px; line-height: 1.25; color: var(--ink); }
+.empty-note::before {
+  content: ""; position: absolute; left: 0; top: -4px; width: 76px; height: 76px; background: var(--thread);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22100%22%20r%3D%2268%22/%3E%3Cpath%20d%3D%22M28%2078Q90%2038%20152%2082M22%20112Q90%2070%20158%20114M32%20146Q90%20106%20150%20142M58%2044Q104%20100%2062%20158M104%2034Q150%20100%20108%20166%22/%3E%3Cpath%20d%3D%22M150%20150C196%20168%20152%20196%20120%20186S60%20198%2014%20188%22/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%20fill%3D%22none%22%20stroke%3D%22%23000%22%20stroke-width%3D%225%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%2290%22%20cy%3D%22100%22%20r%3D%2268%22/%3E%3Cpath%20d%3D%22M28%2078Q90%2038%20152%2082M22%20112Q90%2070%20158%20114M32%20146Q90%20106%20150%20142M58%2044Q104%20100%2062%20158M104%2034Q150%20100%20108%20166%22/%3E%3Cpath%20d%3D%22M150%20150C196%20168%20152%20196%20120%20186S60%20198%2014%20188%22/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.stat.owed .big, .stat.owed { box-shadow: 4px 4px 0 var(--thread); }
+.drop { border-color: var(--thread); }
+.timer-bar { background-image: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dot { animation: pulse 1.6s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(1.35); } }
+}
+.dialog-actions { margin-top: 18px; }

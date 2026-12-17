@@ -336,3 +336,14 @@ def test_timer_errors_and_finishing_stops_it():
     done = client.patch(url, json={"status": "delivered"}).json()
     assert done["running"] is False and done["timer_started_at"] is None
     assert client.patch(url, json={"timer": "start"}).status_code == 422
+
+
+def test_quote_needs_profile_then_works():
+    body = {"item": "bouquet", "materials_cost": 300, "hours": 4, "deposit_pct": 0.5}
+    assert client.post("/quote", json=body).status_code == 422
+    client.put("/profile", json={"hourly_rate": 100, "packaging_cost": 15, "margin_pct": 0.15})
+    r = client.post("/quote", json=body)
+    assert r.status_code == 200
+    assert r.json()["price"] == 823
+    assert "₹823" in r.json()["message"]
+    assert client.post("/quote", json={**body, "hours": 0}).status_code == 422

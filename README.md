@@ -1,10 +1,12 @@
 # Artisan OS
 
+[![CI](https://github.com/Mona76897/ArtisanOS/actions/workflows/ci.yml/badge.svg)](https://github.com/Mona76897/ArtisanOS/actions/workflows/ci.yml)
+
 A listing and pricing assistant for handmade sellers. Save your settings once, then upload a
 product photo, enter your material cost and hours, and get a title, search tags, a caption in
 your voice, and a price that covers your costs, your time, a margin and selling fees.
 
-Status: Phase 1 (local, cloud-neutral). Cloud deployment comes later.
+Status: Phase 1 (local, cloud-neutral) with a working web UI. Cloud deployment comes later.
 
 ## Layout
 
@@ -15,6 +17,8 @@ core/    pure logic, no web or cloud code
          profile.py   saved seller settings
          storage.py   Storage interface + SQLite implementation
 api/     thin FastAPI layer that validates input and calls core/
+web/     the UI: plain HTML, CSS and JS (no build step), served by the API
+         (app.js = listings, orders.js = orders)
 tests/   unit tests; the AI model is always mocked
 ```
 
@@ -23,13 +27,23 @@ database can each be swapped for a cloud version later without rewriting the app
 
 ## Run it
 
-```bash
-python -m venv .venv && source .venv/bin/activate
+Windows (PowerShell):
+
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements-dev.txt
-cp .env.example .env        # then add your GEMINI_API_KEY
-export $(grep -v '^#' .env | xargs)
-uvicorn api.main:app --reload
+$env:GEMINI_API_KEY="your-key-here"     # never put the real key in a file you commit
+python -m uvicorn api.main:app --reload
 ```
+
+macOS / Linux: same, but `source .venv/bin/activate` and `export GEMINI_API_KEY=...`.
+
+Open http://127.0.0.1:8000 for the UI (API docs are at `/docs`). On first visit the
+Shop settings box opens so you can save your hourly rate once. Then drop in a photo, enter
+materials and hours, and copy the title, caption, tags and price with one tap.
+
+The same thing from the command line:
 
 Save your settings once:
 
@@ -49,6 +63,34 @@ curl -X POST http://127.0.0.1:8000/listing \
 
 Any field you also send (for example `-F hourly_rate=120`) overrides the profile for that one
 item. See past listings with `GET /listings`.
+
+## Orders and real earnings
+
+The Orders tab tracks each order from "being made" to "paid":
+
+- Who ordered what, where it came from (Instagram, WhatsApp, in person) and the due date
+- **Owed to you**: everything delivered but not yet paid, and how long it has been waiting
+- **Friend prices**: enter what they really paid; the difference is recorded as a discount
+- **Real earnings per hour**: (price paid - materials) / hours, compared with the hourly rate in your settings. Hours can be a rough guess, added when you mark the order as paid or later.
+- The orders that earn the least per hour
+- **Look**: a stitched-cloth design (boro indigo cloth, running stitches, yarn-ball drawing). Fonts are bundled in `web/fonts` (Young Serif, Figtree, Caveat, Newsreader, Noto Sans Tamil; all SIL OFL) so nothing loads from Google. Pick a colour theme (linen, boro, sage, rose, clay, ocean, or match the device) from the header; it is remembered in the browser.
+- **Quote a customer**: type the item, materials and hours; the price uses the same maths as listings and a ready message (with optional days and advance) is written to copy into WhatsApp or Instagram. The wording is a fixed template, not AI, so the number is always the calculated one. `POST /quote`.
+- **Work timer**: press Start on an order, Pause for a break, Resume later. Only one timer runs at a time, it keeps counting if you close the page, and the total is offered as the hours when you mark the order paid. A reminder appears if it has been running for 4 hours.
+
+Tags are AI guesses, not real Etsy search data.
+
+The money maths lives in `core/orders.py` and is covered by tests. Hours that were never entered are left out of the hourly figure, and the page says so.
+
+## What the UI can do
+
+- One item or several (up to 10 photos at once, made one at a time; failed items can be retried)
+- Copy title, caption, tags, hashtags and price, or shop-ready formats: Instagram post, Etsy title, Etsy tags (13 tags, 20 characters each)
+- Edit the text of a saved listing, or delete it (the price never changes when you edit text)
+- Download all past listings as a CSV file (newest 200)
+
+API routes: `GET /health`, `GET/PUT /profile`, `GET /listings`, `PUT/DELETE /listings/{id}`,
+`GET /listings.csv`, `POST /listing`,
+`GET/POST /orders`, `PATCH/DELETE /orders/{id}`, `GET /orders/summary`.
 
 ## Test
 
@@ -77,7 +119,13 @@ give the same price and every line can be checked.
 - [x] Gemini listing generator with schema validation
 - [x] Saved seller profile and listing history (SQLite)
 - [x] API with input validation and CI
+- [x] Web UI with one-tap copy buttons
+- [x] Orders: owed money, friend prices, real earnings per hour
+- [ ] Custom-order quote helper for WhatsApp and Instagram
+- [ ] Voice input (Tamil and English)
 - [ ] Test the prompt on real product photos
+- [x] Edit and delete listings, Instagram and Etsy formats, CSV export, batch upload
+- [ ] Terraform, CI/CD deploy, cost guardrails, monitoring
 - [ ] React UI with one-tap copy buttons
 - [ ] Batch upload (with a size cap)
 - [ ] Cloud deployment with Terraform and a CI/CD pipeline

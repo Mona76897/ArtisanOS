@@ -578,3 +578,90 @@ $("#pay-form").addEventListener("submit", async (e) => {
 });
 
 route();
+
+/* ---------- quote a customer ---------- */
+
+const quoteDialog = $("#quote-dialog");
+const syncQuoteChips = buildChips($("#q-hours-chips"), $("#q-hours"));
+const quoteMessage = $("#quote-message");
+let lastQuote = null;
+
+function resetQuote() {
+  lastQuote = null;
+  clearMessage(quoteMessage);
+  $("#quote-result").hidden = true;
+  $("#quote-copy").hidden = true;
+  $("#quote-order").hidden = true;
+  $("#quote-go").textContent = "Work out the price";
+}
+
+$("#new-quote").addEventListener("click", () => {
+  $("#quote-form").reset();
+  resetQuote();
+  syncQuoteChips();
+  quoteDialog.showModal();
+});
+
+$("#quote-close").addEventListener("click", () => quoteDialog.close());
+
+// Any change to the inputs makes the shown price out of date.
+$("#quote-form").addEventListener("input", (e) => {
+  if (lastQuote && e.target.id !== "quote-text") resetQuote();
+});
+
+$("#quote-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage(quoteMessage);
+  const days = $("#q-days").value;
+  try {
+    lastQuote = await api("/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item: $("#q-item").value.trim(),
+        customer: $("#q-customer").value.trim(),
+        materials_cost: Number($("#q-materials").value),
+        hours: Number($("#q-hours").value),
+        days: days ? Number(days) : null,
+        deposit_pct: Number($("#q-deposit").value),
+      }),
+    });
+  } catch (err) {
+    showError(err, quoteMessage);
+    return;
+  }
+  $("#quote-price").textContent = money(lastQuote.price);
+  $("#quote-text").value = lastQuote.message;
+  $("#quote-result").hidden = false;
+  $("#quote-copy").hidden = false;
+  $("#quote-order").hidden = false;
+  $("#quote-go").textContent = "Work out again";
+});
+
+$("#quote-copy").addEventListener("click", async () => {
+  const text = $("#quote-text").value;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    legacyCopy(text);
+  }
+  toast("Message copied");
+});
+
+$("#quote-order").addEventListener("click", () => {
+  if (!lastQuote) return;
+  const item = $("#q-item").value.trim();
+  const customer = $("#q-customer").value.trim();
+  const materials = $("#q-materials").value;
+  const hours = $("#q-hours").value;
+  const price = lastQuote.price;
+  quoteDialog.close();
+  openOrderDialog(null);
+  $("#o-item").value = item;
+  $("#o-customer").value = customer;
+  $("#o-price").value = String(price);
+  $("#o-materials").value = materials;
+  $("#o-source").value = "whatsapp";
+  const note = `Quoted ${money(price)} for ${hours} h.`;
+  $("#o-notes").value = note;
+});

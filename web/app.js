@@ -857,4 +857,22 @@ async function init() {
   loadHistory();
 }
 
+const themePick = $("#theme");
+try {
+  themePick.value = localStorage.getItem("artisan-theme") || "";
+} catch {
+  /* storage blocked: the theme still works for this visit */
+}
+themePick.addEventListener("change", () => {
+  const value = themePick.value;
+  if (value) document.documentElement.dataset.theme = value;
+  else delete document.documentElement.dataset.theme;
+  try {
+    if (value) localStorage.setItem("artisan-theme", value);
+    else localStorage.removeItem("artisan-theme");
+  } catch {
+    /* ignore */
+  }
+});
+
 const appReady = init();
