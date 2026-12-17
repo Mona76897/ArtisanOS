@@ -11,12 +11,13 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
 from core.orders import Order, OrderIn, OrderPatch, Summary, apply_patch, new_order, summarize
 from core.pricing import PriceBreakdown, calculate_price
 from core.profile import SellerProfile
+from core.quote import Quote, build_quote
 from core.storage import SavedListing, SQLiteStorage, Storage
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -129,6 +130,23 @@ def invalid(exc: ValueError) -> HTTPException:
         message = str(first.get("msg", "invalid value")).removeprefix("Value error, ")
         return HTTPException(status_code=422, detail=f"{where}: {message}" if where else message)
     return HTTPException(status_code=422, detail=str(exc))
+
+
+class QuoteIn(BaseModel):
+    item: str = Field(min_length=1, max_length=200)
+    materials_cost: float = Field(ge=0, le=1_000_000)
+    hours: float = Field(gt=0, le=1000)
+    customer: str = Field(default="", max_length=100)
+    days: int | None = Field(default=None, ge=1, le=365)
+    deposit_pct: float = Field(default=0.0, ge=0, le=1)  # fraction: 0.5 means 50%
+
+
+@app.post("/quote", response_model=Quote)
+def make_quote(body: QuoteIn, storage: Storage = Depends(get_storage)) -> Quote:
+    profile = storage.get_profile()
+    if profile is None:
+        raise HTTPException(status_code=422, detail="Save your shop settings first")
+    return build_quote(profile, **body.model_dump())
 
 
 @app.post("/orders", response_model=Order, status_code=201)
