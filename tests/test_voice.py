@@ -1,10 +1,11 @@
+import json
 from datetime import date
 from types import SimpleNamespace
 
 import pytest
 
 from core import listing as listing_module
-from core.voice import VoiceError, parse_order_audio
+from core.voice import VoiceError, VoiceOrder, parse_order_audio
 
 TODAY = date(2026, 12, 17)  # a Thursday
 
@@ -86,7 +87,13 @@ def test_garbage_answer_is_a_clear_error():
         parse("not json")
 
 
-def test_hours_are_read_and_must_be_positive():
+def test_hours_are_read_and_zero_means_not_said():
     assert parse('{"item":"x","hours":8}').hours == 8
-    with pytest.raises(VoiceError):
-        parse('{"item":"x","hours":0}')
+    assert parse('{"item":"x","hours":0}').hours is None
+
+
+def test_schema_only_uses_keywords_gemini_accepts():
+    # Gemini rejects keywords such as exclusiveMinimum; that once broke real voice orders.
+    text = json.dumps(VoiceOrder.model_json_schema())
+    for banned in ("exclusiveMinimum", "exclusiveMaximum", "multipleOf", "pattern"):
+        assert banned not in text
