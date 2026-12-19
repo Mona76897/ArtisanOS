@@ -750,7 +750,7 @@ async function sendRecording(blob) {
 }
 
 speakBtn.addEventListener("click", async () => {
-  if (recorder && recorder.state === "recording") {
+  if (recorder?.state === "recording") {
     recorder.stop();
     return;
   }
@@ -782,7 +782,7 @@ speakBtn.addEventListener("click", async () => {
       voiceStatus.textContent = "I did not hear anything. Try again.";
       return;
     }
-    sendRecording(blob);
+    void sendRecording(blob);
   });
   recorder.start();
   speakBtn.classList.add("recording");

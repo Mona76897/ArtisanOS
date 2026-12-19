@@ -81,13 +81,7 @@ def build_prompt(today: date) -> str:
     )
 
 
-def parse_order_audio(
-    audio: bytes,
-    mime_type: str,
-    today: date | None = None,
-    client: Any | None = None,
-    model: str | None = None,
-) -> VoiceOrder:
+def _check_audio(audio: bytes, mime_type: str) -> str:
     mime = mime_type.split(";")[0].strip().lower()
     if mime not in ALLOWED_AUDIO_TYPES:
         raise VoiceError(f"Unsupported audio type: {mime_type}")
@@ -95,20 +89,16 @@ def parse_order_audio(
         raise VoiceError("The recording is empty")
     if len(audio) > MAX_AUDIO_BYTES:
         raise VoiceError("The recording is too long. Keep it to a sentence or two.")
+    return mime
 
+
+def _ask_model(client: Any, model: str, audio: bytes, mime: str, today: date) -> Any:
+    """Send the recording to the model, retrying while Google is busy."""
     from google.genai import types
 
-    try:
-        client = client or _make_gemini_client()
-    except _listing.ListingError as exc:
-        raise VoiceError(str(exc)) from exc
-    model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
-    today = today or today_in_india()
-
-    response = None
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
-            response = client.models.generate_content(
+            return client.models.generate_content(
                 model=model,
                 contents=[types.Part.from_bytes(data=audio, mime_type=mime), build_prompt(today)],
                 config=types.GenerateContentConfig(
@@ -117,20 +107,40 @@ def parse_order_audio(
                     temperature=0.1,  # transcription: be literal, not creative
                 ),
             )
-            break
         except Exception as exc:
             code = getattr(exc, "code", None)
             if code in RETRYABLE_CODES and attempt < len(RETRY_DELAYS):
                 _listing._sleep(RETRY_DELAYS[attempt])
                 continue
             raise VoiceError(f"Model call failed ({type(exc).__name__}): {exc}") from exc
+    raise VoiceError("Model call failed")  # not reached: the last attempt returns or raises
 
+
+def _drop_past_due_date(order: VoiceOrder, today: date) -> VoiceOrder:
+    # A due date in the past is a misheard day, not a real request.
+    if order.due_date and date.fromisoformat(order.due_date) < today:
+        return order.model_copy(update={"due_date": None})
+    return order
+
+
+def parse_order_audio(
+    audio: bytes,
+    mime_type: str,
+    today: date | None = None,
+    client: Any | None = None,
+    model: str | None = None,
+) -> VoiceOrder:
+    mime = _check_audio(audio, mime_type)
+    try:
+        client = client or _make_gemini_client()
+    except _listing.ListingError as exc:
+        raise VoiceError(str(exc)) from exc
+    model = model or os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+    today = today or today_in_india()
+
+    response = _ask_model(client, model, audio, mime, today)
     try:
         order = VoiceOrder.model_validate_json(response.text)
     except Exception as exc:
         raise VoiceError(f"Model returned an invalid order: {exc}") from exc
-
-    # A due date in the past is a misheard day, not a real request.
-    if order.due_date and date.fromisoformat(order.due_date) < today:
-        order = order.model_copy(update={"due_date": None})
-    return order
+    return _drop_past_due_date(order, today)

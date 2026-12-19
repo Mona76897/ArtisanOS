@@ -361,7 +361,8 @@ def test_voice_endpoint_returns_suggestion_and_saves_nothing(monkeypatch):
     monkeypatch.setattr(main, "parse_order_audio", fake)
     c = client
     r = c.post("/orders/voice", files={"audio": ("v.webm", b"abc", "audio/webm")})
-    assert r.status_code == 200 and r.json()["customer"] == "Priya"
+    assert r.status_code == 200
+    assert r.json()["customer"] == "Priya"
     assert c.get("/orders").json() == []
 
     def boom(data, mime):
@@ -369,4 +370,5 @@ def test_voice_endpoint_returns_suggestion_and_saves_nothing(monkeypatch):
 
     monkeypatch.setattr(main, "parse_order_audio", boom)
     r = c.post("/orders/voice", files={"audio": ("v.webm", b"abc", "audio/webm")})
-    assert r.status_code == 502 and "GEMINI_API_KEY" in r.json()["detail"]
+    assert r.status_code == 502
+    assert "GEMINI_API_KEY" in r.json()["detail"]

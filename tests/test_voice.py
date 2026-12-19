@@ -44,7 +44,9 @@ def test_fills_fields_from_a_good_answer():
 
 def test_missing_fields_stay_empty_not_guessed():
     o = parse('{"heard":"bouquet venum","item":"bouquet"}')
-    assert o.quoted_price is None and o.customer is None and o.due_date is None
+    assert o.quoted_price is None
+    assert o.customer is None
+    assert o.due_date is None
 
 
 def test_bad_or_past_dates_are_dropped():
@@ -75,7 +77,8 @@ def test_retries_when_google_is_busy(monkeypatch):
     busy = type("Busy", (Exception,), {"code": 503})()
     client = FakeClient('{"item":"keychain"}', errors=[busy])
     o = parse_order_audio(b"a", "audio/webm", today=TODAY, client=client)
-    assert o.item == "keychain" and client.calls == 2
+    assert o.item == "keychain"
+    assert client.calls == 2
 
 
 def test_garbage_answer_is_a_clear_error():

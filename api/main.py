@@ -150,7 +150,10 @@ def make_quote(body: QuoteIn, storage: Storage = Depends(get_storage)) -> Quote:
     return build_quote(profile, **body.model_dump())
 
 
-@app.post("/orders/voice", response_model=VoiceOrder)
+@app.post(
+    "/orders/voice",
+    responses={502: {"description": "The AI model could not understand the recording"}},
+)
 async def voice_order(audio: UploadFile = File(...)) -> VoiceOrder:
     """Turn a recording into suggested order fields. Nothing is saved."""
     data = await audio.read(MAX_AUDIO_BYTES + 1)
