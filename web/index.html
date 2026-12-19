@@ -260,6 +260,11 @@
   <dialog id="order-dialog" aria-labelledby="order-dialog-title">
     <form id="order-form" autocomplete="off">
       <h2 id="order-dialog-title">New order</h2>
+      <div class="voice" id="o-voice-wrap">
+        <button type="button" class="btn" id="o-speak">Speak the order</button>
+        <span id="o-voice-status" class="hint" aria-live="polite">Say it in Tamil, English or both.</span>
+      </div>
+      <p id="o-heard" class="heard" hidden></p>
       <div class="field lead-in" id="o-from-wrap">
         <label for="o-from">Start from a past listing (optional)</label>
         <select id="o-from"><option value="">Choose a listing…</option></select>

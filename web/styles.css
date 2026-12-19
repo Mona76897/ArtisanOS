@@ -656,3 +656,8 @@ dialog::backdrop { background: color-mix(in srgb, var(--paper) 78%, #000 22%); o
   @keyframes pulse { 50% { transform: scale(1.35); } }
 }
 .dialog-actions { margin-top: 18px; }
+
+.voice { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin: 0.6rem 0 0.4rem; }
+.voice .btn.recording { background: var(--thread); color: #fff; border-color: var(--thread); }
+.voice .btn.recording::before { content: ""; display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.5em; border-radius: 50%; background: currentColor; }
+.heard { margin: 0 0 0.6rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--thread); background: var(--hover); font-family: var(--hand); font-size: 1.35rem; line-height: 1.25; }
