@@ -347,3 +347,28 @@ def test_quote_needs_profile_then_works():
     assert r.json()["price"] == 823
     assert "₹823" in r.json()["message"]
     assert client.post("/quote", json={**body, "hours": 0}).status_code == 422
+
+
+def test_voice_endpoint_returns_suggestion_and_saves_nothing(monkeypatch):
+    from core.voice import VoiceError, VoiceOrder
+
+    seen = {}
+
+    def fake(data, mime):
+        seen["mime"] = mime
+        return VoiceOrder(heard="hi", customer="Priya", item="bouquet", quoted_price=700)
+
+    monkeypatch.setattr(main, "parse_order_audio", fake)
+    c = client
+    r = c.post("/orders/voice", files={"audio": ("v.webm", b"abc", "audio/webm")})
+    assert r.status_code == 200
+    assert r.json()["customer"] == "Priya"
+    assert c.get("/orders").json() == []
+
+    def boom(data, mime):
+        raise VoiceError("GEMINI_API_KEY is not set")
+
+    monkeypatch.setattr(main, "parse_order_audio", boom)
+    r = c.post("/orders/voice", files={"audio": ("v.webm", b"abc", "audio/webm")})
+    assert r.status_code == 502
+    assert "GEMINI_API_KEY" in r.json()["detail"]

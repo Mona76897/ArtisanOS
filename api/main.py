@@ -19,6 +19,7 @@ from core.pricing import PriceBreakdown, calculate_price
 from core.profile import SellerProfile
 from core.quote import Quote, build_quote
 from core.storage import SavedListing, SQLiteStorage, Storage
+from core.voice import MAX_AUDIO_BYTES, VoiceError, VoiceOrder, parse_order_audio
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 
@@ -147,6 +148,19 @@ def make_quote(body: QuoteIn, storage: Storage = Depends(get_storage)) -> Quote:
     if profile is None:
         raise HTTPException(status_code=422, detail="Save your shop settings first")
     return build_quote(profile, **body.model_dump())
+
+
+@app.post(
+    "/orders/voice",
+    responses={502: {"description": "The AI model could not understand the recording"}},
+)
+async def voice_order(audio: UploadFile = File(...)) -> VoiceOrder:
+    """Turn a recording into suggested order fields. Nothing is saved."""
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    try:
+        return parse_order_audio(data, audio.content_type or "")
+    except VoiceError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
 
 
 @app.post("/orders", response_model=Order, status_code=201)

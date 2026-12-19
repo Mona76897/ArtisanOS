@@ -401,6 +401,8 @@ function openOrderDialog(order, focus = "") {
   $("#order-dialog-title").textContent = order ? "Edit order" : "New order";
   $("#save-order").textContent = order ? "Save changes" : "Save order";
   $("#o-from-wrap").hidden = Boolean(order);
+  $("#o-voice-wrap").hidden = Boolean(order);
+  voiceReset();
   $("#delete-order").hidden = !order;
   $("#o-more").open = Boolean(order);
 
@@ -665,3 +667,128 @@ $("#quote-order").addEventListener("click", () => {
   const note = `Quoted ${money(price)} for ${hours} h.`;
   $("#o-notes").value = note;
 });
+
+/* ---------- speak an order ---------- */
+
+const speakBtn = $("#o-speak");
+const voiceStatus = $("#o-voice-status");
+const heardLine = $("#o-heard");
+const VOICE_HINT = "Say it in Tamil, English or both.";
+const MAX_RECORD_MS = 60000;
+let recorder = null;
+let recordStream = null;
+let recordChunks = [];
+let recordTimer = null;
+let recordDiscard = false;
+
+function releaseMic() {
+  clearTimeout(recordTimer);
+  recordStream?.getTracks().forEach((t) => t.stop());
+  recordStream = null;
+  recorder = null;
+}
+
+function voiceReset() {
+  if (recorder && recorder.state !== "inactive") {
+    recordDiscard = true;
+    recorder.stop();
+  } else {
+    releaseMic();
+  }
+  speakBtn.classList.remove("recording");
+  speakBtn.disabled = false;
+  speakBtn.textContent = "Speak the order";
+  voiceStatus.textContent = VOICE_HINT;
+  heardLine.hidden = true;
+}
+
+function pickAudioType() {
+  for (const t of ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"]) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return "";
+}
+
+function applyVoice(v) {
+  const fills = [
+    ["#o-customer", v.customer],
+    ["#o-item", v.item],
+    ["#o-source", v.source],
+    ["#o-due", v.due_date],
+    ["#o-price", v.quoted_price],
+    ["#o-materials", v.materials_cost],
+    ["#o-notes", v.notes],
+  ];
+  let filled = 0;
+  for (const [sel, value] of fills) {
+    if (value === null || value === undefined || value === "") continue;
+    $(sel).value = String(value);
+    filled += 1;
+  }
+  heardLine.textContent = v.heard ? `I heard: ${v.heard}` : "";
+  heardLine.hidden = !v.heard;
+  voiceStatus.textContent = filled
+    ? "Check the details below, then save."
+    : "I could not find order details. Try again, a little slower.";
+}
+
+async function sendRecording(blob) {
+  speakBtn.disabled = true;
+  speakBtn.textContent = "Working it out…";
+  voiceStatus.textContent = "";
+  try {
+    const form = new FormData();
+    form.append("audio", blob, "order.webm");
+    applyVoice(await api("/orders/voice", { method: "POST", body: form }));
+  } catch (err) {
+    showError(err, orderMessage);
+    voiceStatus.textContent = VOICE_HINT;
+  } finally {
+    speakBtn.disabled = false;
+    speakBtn.textContent = "Speak again";
+  }
+}
+
+speakBtn.addEventListener("click", async () => {
+  if (recorder?.state === "recording") {
+    recorder.stop();
+    return;
+  }
+  clearMessage(orderMessage);
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) {
+    voiceStatus.textContent = "This browser cannot record. Use Chrome or Edge.";
+    return;
+  }
+  try {
+    recordStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch {
+    voiceStatus.textContent = "The microphone is blocked. Allow it in the address bar, then try again.";
+    return;
+  }
+  recordChunks = [];
+  recordDiscard = false;
+  const type = pickAudioType();
+  recorder = new MediaRecorder(recordStream, type ? { mimeType: type } : undefined);
+  const mine = recorder;
+  recorder.addEventListener("dataavailable", (e) => e.data.size && recordChunks.push(e.data));
+  recorder.addEventListener("stop", () => {
+    const blob = new Blob(recordChunks, { type: mine.mimeType || type || "audio/webm" });
+    const discard = recordDiscard;
+    releaseMic();
+    speakBtn.classList.remove("recording");
+    if (discard) return;
+    if (blob.size < 1000) {
+      speakBtn.textContent = "Speak the order";
+      voiceStatus.textContent = "I did not hear anything. Try again.";
+      return;
+    }
+    void sendRecording(blob);
+  });
+  recorder.start();
+  speakBtn.classList.add("recording");
+  speakBtn.textContent = "Stop";
+  voiceStatus.textContent = "Listening… press Stop when you are done.";
+  recordTimer = setTimeout(() => recorder?.state === "recording" && recorder.stop(), MAX_RECORD_MS);
+});
+
+orderDialog.addEventListener("close", voiceReset);
