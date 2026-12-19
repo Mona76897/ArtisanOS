@@ -39,6 +39,7 @@ class VoiceOrder(BaseModel):
     source: Literal["instagram", "whatsapp", "in_person", "other"] | None = None
     quoted_price: float | None = Field(default=None, ge=0, le=1_000_000)
     materials_cost: float | None = Field(default=None, ge=0, le=1_000_000)
+    hours: float | None = Field(default=None, gt=0, le=1000)
     due_date: str | None = None
     notes: str | None = Field(default=None, max_length=500)
 
@@ -72,6 +73,8 @@ def build_prompt(today: date) -> str:
             "null if not said.",
             "- quoted_price: the price in rupees, as a number, only if a price was said.",
             "- materials_cost: the materials cost in rupees, only if said.",
+            "- hours: how many hours the work takes or took, as a number, only if said "
+            "('8 hours aachu' means 8).",
             "- due_date: when it is needed, as YYYY-MM-DD, only if a day or date was said. "
             f"Today is {today.isoformat()}, a {today.strftime('%A')}. 'Tomorrow' is the next day. "
             "A weekday name means the next time that day comes. Never pick a date in the past.",

@@ -420,6 +420,7 @@ function openOrderDialog(order, focus = "") {
   $("#o-paid-fields").hidden = !order?.paid_at;
   $("#o-method").value = order?.pay_method ?? "upi";
   $("#o-ref").value = order?.pay_ref ?? "";
+  $("#o-suggest-hint").textContent = SUGGEST_HINT;
   syncOrderChips();
   const line = $("#o-timer-line");
   line.hidden = !order || (order.tracked_seconds === 0 && !order.running);
@@ -717,6 +718,7 @@ function applyVoice(v) {
     ["#o-due", v.due_date],
     ["#o-price", v.quoted_price],
     ["#o-materials", v.materials_cost],
+    ["#o-hours", v.hours],
     ["#o-notes", v.notes],
   ];
   let filled = 0;
@@ -724,6 +726,10 @@ function applyVoice(v) {
     if (value === null || value === undefined || value === "") continue;
     $(sel).value = String(value);
     filled += 1;
+  }
+  if (v.hours) {
+    $("#o-more").open = true;
+    syncOrderChips();
   }
   heardLine.textContent = v.heard ? `I heard: ${v.heard}` : "";
   heardLine.hidden = !v.heard;
@@ -792,3 +798,44 @@ speakBtn.addEventListener("click", async () => {
 });
 
 orderDialog.addEventListener("close", voiceReset);
+
+/* ---------- suggest a price for an order ---------- */
+
+const SUGGEST_HINT = "Uses the materials cost and hours with your shop settings.";
+const suggestBtn = $("#o-suggest");
+const suggestHint = $("#o-suggest-hint");
+
+suggestBtn.addEventListener("click", async () => {
+  clearMessage(orderMessage);
+  const materials = $("#o-materials").value;
+  const hours = Number($("#o-hours").value);
+  if (materials === "") {
+    suggestHint.textContent = "Enter the materials cost first (0 if none).";
+    $("#o-materials").focus();
+    return;
+  }
+  if (!(hours > 0)) {
+    $("#o-more").open = true;
+    suggestHint.textContent = "Add the hours it takes or took, then press Suggest a price again.";
+    $("#o-hours").focus();
+    return;
+  }
+  suggestBtn.disabled = true;
+  try {
+    const quote = await api("/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        item: $("#o-item").value.trim() || "order",
+        materials_cost: Number(materials),
+        hours,
+      }),
+    });
+    $("#o-price").value = String(quote.price);
+    suggestHint.textContent = `Suggested ${money(quote.price)} for ${hours} h. Change it if you like.`;
+  } catch (err) {
+    showError(err, orderMessage);
+  } finally {
+    suggestBtn.disabled = false;
+  }
+});

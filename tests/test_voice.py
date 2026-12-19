@@ -84,3 +84,9 @@ def test_retries_when_google_is_busy(monkeypatch):
 def test_garbage_answer_is_a_clear_error():
     with pytest.raises(VoiceError):
         parse("not json")
+
+
+def test_hours_are_read_and_must_be_positive():
+    assert parse('{"item":"x","hours":8}').hours == 8
+    with pytest.raises(VoiceError):
+        parse('{"item":"x","hours":0}')
