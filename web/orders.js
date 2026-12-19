@@ -717,6 +717,7 @@ function applyVoice(v) {
     ["#o-due", v.due_date],
     ["#o-price", v.quoted_price],
     ["#o-materials", v.materials_cost],
+    ["#o-hours", v.hours],
     ["#o-notes", v.notes],
   ];
   let filled = 0;
@@ -724,6 +725,10 @@ function applyVoice(v) {
     if (value === null || value === undefined || value === "") continue;
     $(sel).value = String(value);
     filled += 1;
+  }
+  if (v.hours) {
+    $("#o-more").open = true;
+    syncOrderChips();
   }
   heardLine.textContent = v.heard ? `I heard: ${v.heard}` : "";
   heardLine.hidden = !v.heard;
