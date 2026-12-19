@@ -39,9 +39,16 @@ class VoiceOrder(BaseModel):
     source: Literal["instagram", "whatsapp", "in_person", "other"] | None = None
     quoted_price: float | None = Field(default=None, ge=0, le=1_000_000)
     materials_cost: float | None = Field(default=None, ge=0, le=1_000_000)
-    hours: float | None = Field(default=None, gt=0, le=1000)
+    hours: float | None = Field(
+        default=None, ge=0, le=1000
+    )  # ge, not gt: Gemini's schema has no exclusiveMinimum
     due_date: str | None = None
     notes: str | None = Field(default=None, max_length=500)
+
+    @field_validator("hours")
+    @classmethod
+    def _zero_means_unsaid(cls, value: float | None) -> float | None:
+        return value or None
 
     @field_validator("due_date")
     @classmethod
