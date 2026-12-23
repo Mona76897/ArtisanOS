@@ -663,3 +663,13 @@ dialog::backdrop { background: color-mix(in srgb, var(--paper) 78%, #000 22%); o
 .heard { margin: 0 0 0.6rem; padding: 0.6rem 0.8rem; border-left: 4px solid var(--thread); background: var(--hover); font-family: var(--hand); font-size: 1.35rem; line-height: 1.25; }
 
 .suggest { display: flex; align-items: center; gap: 0.8rem; flex-wrap: wrap; margin: -0.2rem 0 0.9rem; }
+
+.extra-wrap { margin: 0 0 1rem; }
+.extra-items { list-style: none; margin: 0 0 0.6rem; padding: 0; display: grid; gap: 0.7rem; }
+.extra-item { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 0.5rem; padding: 0.7rem; border: 1.5px dashed color-mix(in srgb, var(--stitch) 35%, transparent); border-radius: 12px; }
+.extra-item input { min-width: 0; }
+.extra-item .extra-actions { grid-column: 1 / -1; display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+.extra-item .extra-hint { flex: 1 1 12rem; }
+.extra-item label { display: block; font-size: 0.8rem; font-weight: 600; margin-bottom: 0.15rem; }
+.order-lines { margin: 0.15rem 0 0; font-size: 0.9rem; color: var(--ink-2); }
+@media (max-width: 560px) { .extra-item { grid-template-columns: 1fr 1fr; } .extra-item .f-name { grid-column: 1 / -1; } }

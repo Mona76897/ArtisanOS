@@ -97,3 +97,27 @@ def test_schema_only_uses_keywords_gemini_accepts():
     text = json.dumps(VoiceOrder.model_json_schema())
     for banned in ("exclusiveMinimum", "exclusiveMaximum", "multipleOf", "pattern"):
         assert banned not in text
+
+
+def test_several_items_come_back_as_lines():
+    o = parse(
+        '{"customer":"Monah","lines":[{"name":"nazar key chain"},'
+        '{"name":"heart key chain","price":120,"hours":0}],"materials_cost":80,"hours":2}'
+    )
+    assert [line.name for line in o.lines] == ["nazar key chain", "heart key chain"]
+    assert o.lines[1].price == 120
+    assert o.lines[1].hours is None
+    assert o.materials_cost == 80
+    assert o.hours == 2
+
+
+def test_a_single_item_has_no_lines():
+    assert parse('{"item":"bouquet"}').lines == []
+
+
+def test_the_prompt_explains_days_la_and_lines():
+    from core.voice import build_prompt
+
+    text = build_prompt(TODAY)
+    assert "days-la" in text
+    assert "DIFFERENT items" in text

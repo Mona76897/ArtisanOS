@@ -32,6 +32,20 @@ class VoiceError(Exception):
     """The recording could not be turned into an order suggestion."""
 
 
+class VoiceLine(BaseModel):
+    """One item of several the customer asked for."""
+
+    name: str = Field(max_length=80)
+    price: float | None = Field(default=None, ge=0, le=1_000_000)
+    materials_cost: float | None = Field(default=None, ge=0, le=1_000_000)
+    hours: float | None = Field(default=None, ge=0, le=1000)
+
+    @field_validator("hours")
+    @classmethod
+    def _zero_hours_means_unsaid(cls, value: float | None) -> float | None:
+        return value or None
+
+
 class VoiceOrder(BaseModel):
     heard: str = Field(default="", max_length=1000)  # what the model understood, as spoken
     customer: str | None = Field(default=None, max_length=100)
@@ -44,6 +58,7 @@ class VoiceOrder(BaseModel):
     )  # ge, not gt: Gemini's schema has no exclusiveMinimum
     due_date: str | None = None
     notes: str | None = Field(default=None, max_length=500)
+    lines: list[VoiceLine] = Field(default_factory=list, max_length=20)
 
     @field_validator("hours")
     @classmethod
@@ -84,7 +99,14 @@ def build_prompt(today: date) -> str:
             "('8 hours aachu' means 8).",
             "- due_date: when it is needed, as YYYY-MM-DD, only if a day or date was said. "
             f"Today is {today.isoformat()}, a {today.strftime('%A')}. 'Tomorrow' is the next day. "
-            "A weekday name means the next time that day comes. Never pick a date in the past.",
+            "A weekday name means the next time that day comes. 'N days-la', 'N naal-la' or "
+            "'within N days' means N days from today. Never pick a date in the past.",
+            "- lines: only when the customer ordered two or more DIFFERENT items. One entry per "
+            "item with its own name (short English name) and, only if said for that item, its "
+            "price, materials_cost and hours. Leave lines empty for a single item (several of "
+            "the same item are still one item: put the count in notes). When there are lines, "
+            "put in materials_cost and hours above only totals that were said for the whole "
+            "order, and leave item empty.",
             "- notes: colours, size or other requests, in the seller's own words.",
             "Never invent a name, price or date. If a number is unclear, use null.",
         ]

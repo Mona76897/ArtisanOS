@@ -205,6 +205,9 @@ function orderRow(o) {
   const li = el("li", "order");
   const info = el("div", "order-info");
   info.append(el("div", "order-item", o.item));
+  if (o.lines?.length > 1) {
+    info.append(el("div", "order-lines", o.lines.map((l) => `${l.name} ${money(l.price)}`).join(" · ")));
+  }
 
   const meta = el("div", "order-meta");
   meta.append(`${o.customer} · ${SOURCE_NAMES[o.source] || o.source}`);
@@ -421,6 +424,7 @@ function openOrderDialog(order, focus = "") {
   $("#o-method").value = order?.pay_method ?? "upi";
   $("#o-ref").value = order?.pay_ref ?? "";
   $("#o-suggest-hint").textContent = SUGGEST_HINT;
+  loadLines(order);
   syncOrderChips();
   const line = $("#o-timer-line");
   line.hidden = !order || (order.tracked_seconds === 0 && !order.running);
@@ -471,13 +475,32 @@ $("#order-form").addEventListener("submit", async (e) => {
     due_date: $("#o-due").value || null,
     notes: $("#o-notes").value.trim(),
   };
+  const extras = readExtras();
+  if (extras === null) return;
+  let hoursPart = { hours: $("#o-hours").value.trim() };
+  if (extras.length > 0) {
+    base.lines = [
+      {
+        name: base.item,
+        price: base.quoted_price,
+        materials_cost: base.materials_cost,
+        hours: numberOr("#o-hours", 0),
+      },
+      ...extras,
+    ];
+    // The server adds the items up. Hours are only sent for single-item orders.
+    for (const key of ["item", "quoted_price", "materials_cost"]) delete base[key];
+    hoursPart = {};
+  } else if (ordersState.editing && ordersState.hadLines) {
+    base.lines = [];
+  }
   const paid = $("#o-paid").checked;
   const editing = ordersState.editing;
   const request = editing
     ? sendPatch(editing, {
         ...base,
         status: $("#o-status").value,
-        hours: $("#o-hours").value.trim(),
+        ...hoursPart,
         price_charged: $("#o-charged").value.trim(),
         paid,
         pay_method: paid ? $("#o-method").value : "",
@@ -731,6 +754,10 @@ function applyVoice(v) {
     $("#o-more").open = true;
     syncOrderChips();
   }
+  if (v.lines?.length >= 2) {
+    applyVoiceLines(v);
+    filled += 1;
+  }
   heardLine.textContent = v.heard ? `I heard: ${v.heard}` : "";
   heardLine.hidden = !v.heard;
   voiceStatus.textContent = filled
@@ -839,3 +866,156 @@ suggestBtn.addEventListener("click", async () => {
     suggestBtn.disabled = false;
   }
 });
+
+/* ---------- several items in one order ---------- */
+
+const extraList = $("#o-extra-items");
+const totalLine = $("#o-total");
+
+function extraField(cls, label, attrs) {
+  const wrap = el("div", cls);
+  const id = `x${Math.random().toString(36).slice(2, 8)}`;
+  const lab = el("label", "", label);
+  lab.htmlFor = id;
+  const input = document.createElement("input");
+  input.id = id;
+  for (const [k, v] of Object.entries(attrs)) input.setAttribute(k, v);
+  wrap.append(lab, input);
+  return { wrap, input };
+}
+
+function addExtra(values = {}) {
+  const li = el("li", "extra-item");
+  const name = extraField("f-name", "Item name", { type: "text", maxlength: "80" });
+  const price = extraField("", "Price (₹)", { type: "number", inputmode: "decimal", min: "0", step: "any" });
+  const materials = extraField("", "Materials (₹)", { type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: "0" });
+  const hours = extraField("", "Hours", { type: "number", inputmode: "decimal", min: "0", step: "any" });
+  name.input.value = values.name ?? "";
+  price.input.value = values.price ?? "";
+  materials.input.value = values.materials_cost || "";
+  hours.input.value = values.hours ?? "";
+
+  const actions = el("div", "extra-actions");
+  const suggest = el("button", "btn small", "Suggest a price");
+  suggest.type = "button";
+  const remove = el("button", "btn small ghost", "Remove item");
+  remove.type = "button";
+  const hint = el("span", "hint extra-hint", values.note ?? "");
+  actions.append(suggest, remove, hint);
+  li.append(name.wrap, price.wrap, materials.wrap, hours.wrap, actions);
+
+  suggest.addEventListener("click", async () => {
+    if (materials.input.value === "" || !(Number(hours.input.value) > 0)) {
+      hint.textContent = "Enter the materials cost and hours first.";
+      return;
+    }
+    suggest.disabled = true;
+    try {
+      const quote = await api("/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          item: name.input.value.trim() || "item",
+          materials_cost: Number(materials.input.value),
+          hours: Number(hours.input.value),
+        }),
+      });
+      price.input.value = String(quote.price);
+      hint.textContent = `Suggested ${money(quote.price)}. Change it if you like.`;
+      showTotal();
+    } catch (err) {
+      showError(err, orderMessage);
+    } finally {
+      suggest.disabled = false;
+    }
+  });
+  remove.addEventListener("click", () => {
+    li.remove();
+    showTotal();
+  });
+  li.addEventListener("input", showTotal);
+  extraList.append(li);
+  showTotal();
+  return name.input;
+}
+
+function extraValues() {
+  return $$(".extra-item", extraList).map((li) => {
+    const [name, price, materials, hours] = $$("input", li);
+    return { name: name.value.trim(), price: price.value, materials: materials.value, hours: hours.value };
+  });
+}
+
+function showTotal() {
+  const extras = extraValues();
+  totalLine.hidden = extras.length === 0;
+  if (extras.length === 0) return;
+  const items = [
+    { price: $("#o-price").value, materials: $("#o-materials").value, hours: $("#o-hours").value },
+    ...extras,
+  ];
+  const sum = (key) => items.reduce((t, i) => t + (Number(i[key]) || 0), 0);
+  const allHours = items.every((i) => Number(i.hours) > 0);
+  totalLine.textContent =
+    `Order total ${money(sum("price"))}, materials ${money(sum("materials"))}` +
+    (allHours ? `, ${+sum("hours").toFixed(2)} h.` : ". Hours are missing for some items.");
+}
+
+// Returns the extra items for saving, or null (after showing a message) if one is incomplete.
+function readExtras() {
+  const rows = extraValues();
+  for (const [i, row] of rows.entries()) {
+    if (!row.name || row.price === "") {
+      showMessage(orderMessage, `Item ${i + 2} needs a name and a price. Press Suggest a price, or type one.`);
+      return null;
+    }
+  }
+  return rows.map((r) => ({
+    name: r.name,
+    price: Number(r.price),
+    materials_cost: Number(r.materials) || 0,
+    hours: Number(r.hours) > 0 ? Number(r.hours) : null,
+  }));
+}
+
+function loadLines(order) {
+  extraList.replaceChildren();
+  ordersState.hadLines = Boolean(order?.lines?.length);
+  if (ordersState.hadLines) {
+    const [first, ...rest] = order.lines;
+    $("#o-item").value = first.name;
+    $("#o-price").value = first.price;
+    $("#o-materials").value = first.materials_cost || "";
+    $("#o-hours").value = first.hours ?? "";
+    for (const line of rest) addExtra(line);
+  }
+  showTotal();
+}
+
+$("#o-add-item").addEventListener("click", () => addExtra().focus());
+for (const sel of ["#o-price", "#o-materials", "#o-hours"]) $(sel).addEventListener("input", showTotal);
+
+// Several items were spoken: the first goes in the main boxes, the rest become extra rows.
+// Totals said once for the whole order are shared equally between items that have no value.
+function applyVoiceLines(v) {
+  const n = v.lines.length;
+  const share = (total) => (total ? +(total / n).toFixed(2) : null);
+  const items = v.lines.map((l) => ({
+    name: l.name,
+    price: l.price,
+    materials_cost: l.materials_cost ?? share(v.materials_cost),
+    hours: l.hours ?? share(v.hours),
+  }));
+  const [first, ...rest] = items;
+  extraList.replaceChildren();
+  $("#o-item").value = first.name;
+  $("#o-price").value = first.price ?? "";
+  $("#o-materials").value = first.materials_cost ?? "";
+  $("#o-hours").value = first.hours ?? "";
+  const split = v.lines.some((l) => l.materials_cost == null && v.materials_cost) || v.lines.some((l) => l.hours == null && v.hours);
+  for (const item of rest) addExtra({ ...item, note: split ? "Cost and hours were shared equally. Change them if needed." : "" });
+  if (first.hours) $("#o-more").open = true;
+  if (split) voiceStatus.textContent = "Check the details below. Cost and hours were shared equally between the items.";
+  syncOrderChips();
+  showTotal();
+}

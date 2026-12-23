@@ -236,3 +236,58 @@ def test_tracked_time_includes_the_running_stretch():
     idle = make(timer_seconds=40)
     assert idle.running is False and idle.tracked_hours is None  # under a minute is nothing
     assert make(timer_seconds=5400).tracked_hours == 1.5
+
+
+LINES = [
+    {"name": "keychain", "price": 150, "materials_cost": 40, "hours": 1},
+    {"name": "bouquet", "price": 700, "materials_cost": 300, "hours": 5},
+]
+
+
+def test_lines_are_added_up_into_the_order():
+    from core.orders import OrderIn, new_order
+
+    order = new_order(OrderIn(customer="Anu", lines=LINES))
+    assert order.item == "keychain + bouquet"
+    assert order.quoted_price == 850
+    assert order.materials_cost == 340
+    assert order.hours == 6
+
+
+def test_hours_stay_unknown_when_any_item_has_none():
+    from core.orders import OrderIn, new_order
+
+    lines = [LINES[0], {"name": "bouquet", "price": 700}]
+    order = new_order(OrderIn(customer="Anu", lines=lines))
+    assert order.hours is None
+    assert order.quoted_price == 850
+
+
+def test_an_order_needs_an_item_or_lines():
+    import pytest
+
+    from core.orders import OrderIn, new_order
+
+    with pytest.raises(ValueError, match="what the customer ordered"):
+        new_order(OrderIn(customer="Anu"))
+
+
+def test_earnings_per_hour_uses_the_totals():
+    from core.orders import OrderIn, OrderPatch, apply_patch, earned_per_hour, new_order
+
+    order = new_order(OrderIn(customer="Anu", lines=LINES))
+    paid = apply_patch(order, OrderPatch(paid=True))
+    assert earned_per_hour(paid) == (850 - 340) / 6
+
+
+def test_changing_the_lines_changes_the_totals_and_empty_lines_keep_them_as_one_item():
+    from core.orders import OrderIn, OrderPatch, apply_patch, new_order
+
+    order = new_order(OrderIn(customer="Anu", lines=LINES))
+    cheaper = apply_patch(order, OrderPatch(lines=[LINES[0]]))
+    assert cheaper.quoted_price == 150
+    assert cheaper.item == "keychain"
+    single = apply_patch(order, OrderPatch(lines=[], item="gift set", quoted_price=800))
+    assert single.lines == []
+    assert single.item == "gift set"
+    assert single.quoted_price == 800
