@@ -301,6 +301,16 @@
           <input id="o-materials" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
         </div>
       </div>
+      <div class="field">
+        <label for="o-hours" id="o-hours-label">Hours it took</label>
+        <input id="o-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
+      </div>
+      <div class="chips" id="o-hours-chips" aria-label="Quick hours"></div>
+      <div class="timer-line" id="o-timer-line" hidden>
+        <span id="o-timer-text"></span>
+        <button type="button" class="btn small" id="o-timer-use">Use as hours</button>
+        <button type="button" class="btn small ghost" id="o-timer-reset">Reset timer</button>
+      </div>
       <div class="suggest">
         <button type="button" class="btn" id="o-suggest">Suggest a price</button>
         <span id="o-suggest-hint" class="hint">Uses the materials cost and hours with your shop settings.</span>
@@ -317,25 +327,13 @@
       </div>
       <details class="more" id="o-more">
         <summary>Progress, hours and payment</summary>
-        <div class="pair">
-          <div class="field">
-            <label for="o-status">Progress</label>
-            <select id="o-status">
-              <option value="making">Being made</option>
-              <option value="ready">Ready</option>
-              <option value="delivered">Delivered</option>
-            </select>
-          </div>
-          <div class="field">
-            <label for="o-hours">Hours it took</label>
-            <input id="o-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
-          </div>
-        </div>
-        <div class="chips" id="o-hours-chips" aria-label="Quick hours"></div>
-        <div class="timer-line" id="o-timer-line" hidden>
-          <span id="o-timer-text"></span>
-          <button type="button" class="btn small" id="o-timer-use">Use as hours</button>
-          <button type="button" class="btn small ghost" id="o-timer-reset">Reset timer</button>
+        <div class="field">
+          <label for="o-status">Progress</label>
+          <select id="o-status">
+            <option value="making">Being made</option>
+            <option value="ready">Ready</option>
+            <option value="delivered">Delivered</option>
+          </select>
         </div>
         <div class="field">
           <label for="o-charged">What they actually paid (<span class="cur">₹</span>)</label>

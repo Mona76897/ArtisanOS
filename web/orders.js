@@ -750,10 +750,7 @@ function applyVoice(v) {
     $(sel).value = String(value);
     filled += 1;
   }
-  if (v.hours) {
-    $("#o-more").open = true;
-    syncOrderChips();
-  }
+  if (v.hours) syncOrderChips();
   if (v.lines?.length >= 2) {
     applyVoiceLines(v);
     filled += 1;
@@ -844,7 +841,6 @@ suggestBtn.addEventListener("click", async () => {
     return;
   }
   if (!(hours > 0)) {
-    $("#o-more").open = true;
     suggestHint.textContent = "Add the hours it takes or took, then press Suggest a price again.";
     $("#o-hours").focus();
     return;
@@ -952,6 +948,7 @@ function showTotal() {
   const extras = extraValues();
   totalLine.hidden = extras.length === 0;
   $("#o-suggest-all").hidden = extras.length === 0;
+  $("#o-hours-label").textContent = extras.length === 0 ? "Hours it took" : "Hours for this item";
   if (extras.length === 0) return;
   const items = [
     { price: $("#o-price").value, materials: $("#o-materials").value, hours: $("#o-hours").value },
@@ -1026,7 +1023,6 @@ function applyVoiceLines(v) {
   for (const item of rest) {
     addExtra({ ...item, note: item.note ? `The ${item.note} was shared equally. Change it if needed.` : "" });
   }
-  if (items.some((i) => i.hours)) $("#o-more").open = true;
   if (sharedMaterials || sharedHours) {
     const what = [sharedMaterials ? "materials cost" : "", sharedHours ? "hours" : ""].filter(Boolean).join(" and ");
     voiceStatus.textContent = `Check the details below. The ${what} you said once was shared equally between the items.`;
