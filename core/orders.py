@@ -8,7 +8,7 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, Field, computed_field, field_validator, model_validator
 
 MAX_TIMER_SECONDS = 100 * 3600
 Money = Annotated[float, Field(ge=0, le=10_000_000)]
@@ -19,6 +19,27 @@ PayMethod = Literal["upi", "cash", "other"]
 
 def _blank_to_none(value):
     return None if isinstance(value, str) and value.strip() == "" else value
+
+
+class OrderLine(BaseModel):
+    """One item inside an order, with its own cost, time and price."""
+
+    name: str = Field(min_length=1, max_length=80)
+    price: Money
+    materials_cost: Money = 0.0
+    hours: float | None = Field(
+        default=None, ge=0, le=1000
+    )  # ge, not gt: Gemini has no exclusiveMinimum
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def _strip_name(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("hours", mode="before")
+    @classmethod
+    def _blank_hours(cls, value):
+        return _blank_to_none(value) or None
 
 
 class OrderData(BaseModel):
@@ -39,6 +60,28 @@ class OrderData(BaseModel):
     # A stopwatch: seconds already counted, plus when it was last started (None = paused).
     timer_seconds: int = Field(default=0, ge=0, le=MAX_TIMER_SECONDS)
     timer_started_at: str | None = None
+    # Several items in one order. When present, item, quoted_price, materials_cost and (if every
+    # item has hours) hours are worked out from the lines, so the rest of the app is unchanged.
+    lines: list[OrderLine] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _fill_from_lines(cls, data):
+        lines = data.get("lines") if isinstance(data, dict) else None
+        if not lines:
+            return data
+        parsed = [
+            line if isinstance(line, OrderLine) else OrderLine.model_validate(line)
+            for line in lines
+        ]
+        names = " + ".join(line.name for line in parsed)
+        data = dict(data)
+        data["item"] = names if len(names) <= 120 else names[:119] + "…"
+        data["quoted_price"] = round(sum(line.price for line in parsed), 2)
+        data["materials_cost"] = round(sum(line.materials_cost for line in parsed), 2)
+        if all(line.hours for line in parsed):
+            data["hours"] = round(sum(line.hours for line in parsed), 2)
+        return data
 
     @field_validator("customer", "item", "notes", "pay_ref", mode="before")
     @classmethod
@@ -65,12 +108,13 @@ class OrderIn(BaseModel):
     """What the seller types when a new order comes in."""
 
     customer: str = Field(min_length=1, max_length=80)
-    item: str = Field(min_length=1, max_length=120)
+    item: str = Field(default="", max_length=120)  # may be left out when lines are given
     source: Source = "instagram"
-    quoted_price: Money
+    quoted_price: Money = 0.0  # may be left out when lines are given
     materials_cost: Money = 0.0
     due_date: str | None = None
     notes: str = Field(default="", max_length=500)
+    lines: list[OrderLine] = Field(default_factory=list, max_length=20)
 
 
 class OrderPatch(BaseModel):
@@ -90,6 +134,7 @@ class OrderPatch(BaseModel):
     pay_ref: str | None = None
     paid: bool | None = None
     timer: str | None = None  # "start", "pause" or "reset"
+    lines: list[OrderLine] | None = None  # an empty list goes back to a single item
 
 
 class Order(OrderData):
@@ -134,7 +179,10 @@ class Order(OrderData):
 
 
 def new_order(order_in: OrderIn) -> OrderData:
-    return OrderData.model_validate(order_in.model_dump())
+    values = order_in.model_dump()
+    if not values["lines"] and not values["item"].strip():
+        raise ValueError("Say what the customer ordered")
+    return OrderData.model_validate(values)
 
 
 def _elapsed(started_at: str | None, now: datetime) -> int:

@@ -372,3 +372,17 @@ def test_voice_endpoint_returns_suggestion_and_saves_nothing(monkeypatch):
     r = c.post("/orders/voice", files={"audio": ("v.webm", b"abc", "audio/webm")})
     assert r.status_code == 502
     assert "GEMINI_API_KEY" in r.json()["detail"]
+
+
+def test_order_with_several_items_is_saved_with_totals():
+    lines = [
+        {"name": "keychain", "price": 150, "materials_cost": 40, "hours": 1},
+        {"name": "bouquet", "price": 700, "materials_cost": 300, "hours": 5},
+    ]
+    r = client.post("/orders", json={"customer": "Anu", "lines": lines})
+    assert r.status_code == 201
+    body = r.json()
+    assert body["item"] == "keychain + bouquet"
+    assert body["quoted_price"] == 850
+    assert len(body["lines"]) == 2
+    assert client.post("/orders", json={"customer": "Anu"}).status_code == 422
