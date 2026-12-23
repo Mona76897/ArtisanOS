@@ -760,9 +760,11 @@ function applyVoice(v) {
   }
   heardLine.textContent = v.heard ? `I heard: ${v.heard}` : "";
   heardLine.hidden = !v.heard;
-  voiceStatus.textContent = filled
-    ? "Check the details below, then save."
-    : "I could not find order details. Try again, a little slower.";
+  if (!voiceStatus.textContent.startsWith("Check the details below. The")) {
+    voiceStatus.textContent = filled
+      ? "Check the details below, then save."
+      : "I could not find order details. Try again, a little slower.";
+  }
 }
 
 async function sendRecording(blob) {
@@ -949,6 +951,7 @@ function extraValues() {
 function showTotal() {
   const extras = extraValues();
   totalLine.hidden = extras.length === 0;
+  $("#o-suggest-all").hidden = extras.length === 0;
   if (extras.length === 0) return;
   const items = [
     { price: $("#o-price").value, materials: $("#o-materials").value, hours: $("#o-hours").value },
@@ -1000,11 +1003,19 @@ for (const sel of ["#o-price", "#o-materials", "#o-hours"]) $(sel).addEventListe
 function applyVoiceLines(v) {
   const n = v.lines.length;
   const share = (total) => (total ? +(total / n).toFixed(2) : null);
+  const sharedMaterials = v.lines.some((l) => l.materials_cost == null) && Boolean(v.materials_cost);
+  const sharedHours = v.lines.some((l) => l.hours == null) && Boolean(v.hours);
   const items = v.lines.map((l) => ({
     name: l.name,
     price: l.price,
     materials_cost: l.materials_cost ?? share(v.materials_cost),
     hours: l.hours ?? share(v.hours),
+    note: [
+      l.materials_cost == null && v.materials_cost ? "materials cost" : "",
+      l.hours == null && v.hours ? "hours" : "",
+    ]
+      .filter(Boolean)
+      .join(" and "),
   }));
   const [first, ...rest] = items;
   extraList.replaceChildren();
@@ -1012,10 +1023,57 @@ function applyVoiceLines(v) {
   $("#o-price").value = first.price ?? "";
   $("#o-materials").value = first.materials_cost ?? "";
   $("#o-hours").value = first.hours ?? "";
-  const split = v.lines.some((l) => l.materials_cost == null && v.materials_cost) || v.lines.some((l) => l.hours == null && v.hours);
-  for (const item of rest) addExtra({ ...item, note: split ? "Cost and hours were shared equally. Change them if needed." : "" });
-  if (first.hours) $("#o-more").open = true;
-  if (split) voiceStatus.textContent = "Check the details below. Cost and hours were shared equally between the items.";
+  for (const item of rest) {
+    addExtra({ ...item, note: item.note ? `The ${item.note} was shared equally. Change it if needed.` : "" });
+  }
+  if (items.some((i) => i.hours)) $("#o-more").open = true;
+  if (sharedMaterials || sharedHours) {
+    const what = [sharedMaterials ? "materials cost" : "", sharedHours ? "hours" : ""].filter(Boolean).join(" and ");
+    voiceStatus.textContent = `Check the details below. The ${what} you said once was shared equally between the items.`;
+  }
   syncOrderChips();
   showTotal();
 }
+
+// One press fills the price of every item that has its materials cost and hours.
+$("#o-suggest-all").addEventListener("click", async () => {
+  clearMessage(orderMessage);
+  const rows = [
+    {
+      name: $("#o-item").value.trim(),
+      materials: $("#o-materials").value,
+      hours: $("#o-hours").value,
+      setPrice: (v) => ($("#o-price").value = v),
+    },
+    ...$$(".extra-item", extraList).map((li) => {
+      const [name, price, materials, hours] = $$("input", li);
+      return { name: name.value.trim(), materials: materials.value, hours: hours.value, setPrice: (v) => (price.value = v) };
+    }),
+  ];
+  const button = $("#o-suggest-all");
+  button.disabled = true;
+  let done = 0;
+  try {
+    for (const row of rows) {
+      if (row.materials === "" || !(Number(row.hours) > 0)) continue;
+      const quote = await api("/quote", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ item: row.name || "item", materials_cost: Number(row.materials), hours: Number(row.hours) }),
+      });
+      row.setPrice(String(quote.price));
+      done += 1;
+    }
+  } catch (err) {
+    showError(err, orderMessage);
+  } finally {
+    button.disabled = false;
+  }
+  showTotal();
+  const skipped = rows.length - done;
+  toast(
+    skipped > 0
+      ? `Suggested ${done} of ${rows.length} prices. The others need materials cost and hours.`
+      : "Prices suggested. Change any you like.",
+  );
+});
