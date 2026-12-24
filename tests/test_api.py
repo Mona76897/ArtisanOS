@@ -386,3 +386,34 @@ def test_order_with_several_items_is_saved_with_totals():
     assert body["quoted_price"] == 850
     assert len(body["lines"]) == 2
     assert client.post("/orders", json={"customer": "Anu"}).status_code == 422
+
+
+def test_reminder_only_for_orders_that_are_owed():
+    order = make_order()
+    url = f"/orders/{order['id']}/reminder"
+    assert client.get(url).status_code == 409  # still being made
+    client.patch(f"/orders/{order['id']}", json={"status": "delivered"})
+    body = client.get(url).json()
+    assert "₹800" in body["message"] and body["days_waiting"] == 0
+    client.patch(f"/orders/{order['id']}", json={"paid": True})
+    assert client.get(url).status_code == 409
+    assert client.get("/orders/999/reminder").status_code == 404
+
+
+def test_reminder_uses_the_profile_currency():
+    client.put("/profile", json={"hourly_rate": 10, "currency": "USD"})
+    order = make_order()
+    client.patch(f"/orders/{order['id']}", json={"status": "delivered"})
+    assert "$800" in client.get(f"/orders/{order['id']}/reminder").json()["message"]
+
+
+def test_orders_csv_has_header_rows_and_blocks_formulas():
+    assert client.get("/orders.csv").text.lstrip("\ufeff").startswith("id,date,customer")
+    client.post(
+        "/orders", json={"customer": "=HYPERLINK(1)", "item": "Keychain", "quoted_price": 150}
+    )
+    resp = client.get("/orders.csv")
+    assert "attachment" in resp.headers["content-disposition"]
+    assert resp.headers["content-type"].startswith("text/csv")
+    rows = resp.text.lstrip("\ufeff").splitlines()
+    assert len(rows) == 2 and "'=HYPERLINK(1)" in rows[1] and "Keychain" in rows[1]

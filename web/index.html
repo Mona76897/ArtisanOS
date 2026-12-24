@@ -216,10 +216,13 @@
     <div class="orders-head">
       <h1>Orders</h1>
       <div class="head-actions">
+        <a class="btn" id="orders-export" href="/orders.csv" download hidden>Download CSV</a>
         <button type="button" class="btn" id="new-quote">Quote a customer</button>
         <button type="button" class="btn primary" id="new-order">New order</button>
       </div>
     </div>
+
+    <div class="attention" id="attention" hidden></div>
 
     <div class="timer-bar" id="timer-bar" hidden>
       <span class="what" id="timer-bar-what"></span>
