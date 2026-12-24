@@ -79,9 +79,10 @@ The Orders tab tracks each order from "being made" to "paid":
 - **Suggest a price**: on an order, enter the materials cost and hours and press Suggest a price. It fills the price from your shop settings (same maths as listings); you can change it.
 - **Quote a customer**: type the item, materials and hours; the price uses the same maths as listings and a ready message (with optional days and advance) is written to copy into WhatsApp or Instagram. The wording is a fixed template, not AI, so the number is always the calculated one. `POST /quote`.
 - **Work timer**: press Start on an order, Pause for a break, Resume later. Only one timer runs at a time, it keeps counting if you close the page, and the total is offered as the hours when you mark the order paid. A reminder appears if it has been running for 4 hours.
-- **Payment reminder**: on an order that is handed over but unpaid, press Copy reminder to get a polite WhatsApp message with the customer, item and amount. After 14 days the wording gets a little firmer. It is a fixed template, not AI.
+- **Payment reminder**: on an order that is handed over but unpaid, press Reminder to see a polite WhatsApp message you can edit and copy with the customer, item and amount. After 14 days the wording gets a little firmer. It is a fixed template, not AI.
 - **Due dates**: each order says due today, due tomorrow, due in N days or late by N days (late in red). A "Needs you first" box at the top lists unpaid-for-a-week, late and due-soon orders.
 - **Orders CSV**: Download CSV on the Orders page gives every order (price, discount, materials, hours, paid date, per hour) for Excel or Google Sheets.
+- **My items**: save what you make (keychain, bouquet) with the usual materials cost and hours. Typing the name in an order, an extra item or a quote fills them in, and "Remember this item" in the order form saves a new one.
 
 Tags are AI guesses, not real Etsy search data.
 
