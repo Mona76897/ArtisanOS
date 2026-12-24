@@ -26,6 +26,7 @@ from core.orders import (
     summarize,
 )
 from core.pricing import PriceBreakdown, calculate_price
+from core.products import Product, SavedProduct
 from core.profile import SellerProfile
 from core.quote import Quote, build_quote
 from core.reminder import Reminder, build_reminder
@@ -212,6 +213,27 @@ def order_reminder(order_id: int, storage: Storage = Depends(get_storage)) -> Re
         return build_reminder(order, currency, datetime.now(IST).date())
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.get("/products", response_model=list[SavedProduct])
+def read_products(storage: Storage = Depends(get_storage)) -> list[SavedProduct]:
+    return storage.list_products()
+
+
+@app.post("/products", response_model=SavedProduct)
+def save_product(product: Product, storage: Storage = Depends(get_storage)) -> SavedProduct:
+    return storage.save_product(product)
+
+
+@app.delete(
+    "/products/{product_id}",
+    status_code=204,
+    responses={404: {"description": "No such item"}},
+)
+def remove_product(product_id: int, storage: Storage = Depends(get_storage)) -> Response:
+    if not storage.delete_product(product_id):
+        raise HTTPException(status_code=404, detail="That item no longer exists")
+    return Response(status_code=204)
 
 
 @app.get("/orders.csv")

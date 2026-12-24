@@ -217,6 +217,7 @@
       <h1>Orders</h1>
       <div class="head-actions">
         <a class="btn" id="orders-export" href="/orders.csv" download hidden>Download CSV</a>
+        <button type="button" class="btn" id="my-items">My items</button>
         <button type="button" class="btn" id="new-quote">Quote a customer</button>
         <button type="button" class="btn primary" id="new-order">New order</button>
       </div>
@@ -275,7 +276,9 @@
       <div class="pair">
         <div class="field">
           <label for="o-item">Item</label>
-          <input id="o-item" type="text" maxlength="120" required>
+          <input id="o-item" type="text" maxlength="120" required list="products">
+          <datalist id="products"></datalist>
+          <button type="button" class="btn small ghost remember" id="o-remember" hidden>Remember this item</button>
         </div>
         <div class="field">
           <label for="o-customer">Customer</label>
@@ -375,7 +378,7 @@
       <div class="pair">
         <div class="field">
           <label for="q-item">What do they want?</label>
-          <input id="q-item" type="text" maxlength="200" placeholder="Crochet bouquet" required>
+          <input id="q-item" type="text" maxlength="200" placeholder="Crochet bouquet" required list="products">
         </div>
         <div class="field">
           <label for="q-customer">Their name (optional)</label>
@@ -418,6 +421,47 @@
         <button type="button" class="btn" id="quote-copy" hidden>Copy message</button>
         <button type="button" class="btn" id="quote-order" hidden>Start an order</button>
         <button type="button" class="btn ghost" id="quote-close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="reminder-dialog" aria-labelledby="reminder-title">
+    <form method="dialog" id="reminder-form">
+      <h2 id="reminder-title">Payment reminder</h2>
+      <p class="hint lead-in" id="reminder-sub"></p>
+      <label for="reminder-text" class="label">Message to send (you can edit it)</label>
+      <textarea id="reminder-text" rows="7"></textarea>
+      <div class="dialog-actions">
+        <button type="button" class="btn primary" id="reminder-copy">Copy message</button>
+        <button type="button" class="btn ghost" id="reminder-close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="items-dialog" aria-labelledby="items-title">
+    <form id="items-form" autocomplete="off">
+      <h2 id="items-title">My items</h2>
+      <p class="hint lead-in">Save what you make once, like keychain or bouquet, with the usual materials cost and hours. Typing the name in an order or quote then fills them in.</p>
+      <ul class="items-list" id="items-list"></ul>
+      <p class="hint" id="items-empty" hidden>Nothing saved yet. Add your first item below.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="i-name">Item name</label>
+          <input id="i-name" type="text" maxlength="80" placeholder="Keychain" required>
+        </div>
+        <div class="field">
+          <label for="i-materials">Usual materials cost (<span class="cur">₹</span>)</label>
+          <input id="i-materials" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label for="i-hours">Usual hours (optional)</label>
+        <input id="i-hours" type="number" inputmode="decimal" min="0" step="any">
+      </div>
+      <div id="items-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary">Save item</button>
+        <button type="button" class="btn ghost" id="items-close">Close</button>
       </div>
     </form>
   </dialog>

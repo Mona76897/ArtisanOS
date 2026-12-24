@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from core.listing import Listing
 from core.orders import Order, OrderData
 from core.pricing import PriceBreakdown
+from core.products import Product, SavedProduct
 from core.profile import SellerProfile
 
 DEFAULT_USER = "default"
@@ -66,6 +67,12 @@ class Storage(Protocol):
 
     def delete_order(self, order_id: int, user_id: str = DEFAULT_USER) -> bool: ...
 
+    def list_products(self, user_id: str = DEFAULT_USER) -> list[SavedProduct]: ...
+
+    def save_product(self, product: Product, user_id: str = DEFAULT_USER) -> SavedProduct: ...
+
+    def delete_product(self, product_id: int, user_id: str = DEFAULT_USER) -> bool: ...
+
 
 class SQLiteStorage:
     """One short-lived connection per operation, so it is safe with FastAPI's thread pool."""
@@ -95,6 +102,13 @@ class SQLiteStorage:
                     data TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id, id DESC);
+                CREATE TABLE IF NOT EXISTS products (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id TEXT NOT NULL,
+                    name_key TEXT NOT NULL,
+                    data TEXT NOT NULL,
+                    UNIQUE (user_id, name_key)
+                );
                 """
             )
 
@@ -230,5 +244,33 @@ class SQLiteStorage:
         with closing(self._connect()) as conn, conn:
             cur = conn.execute(
                 "DELETE FROM orders WHERE id = ? AND user_id = ?", (order_id, user_id)
+            )
+        return cur.rowcount > 0
+
+    def list_products(self, user_id: str = DEFAULT_USER) -> list[SavedProduct]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT id, data FROM products WHERE user_id = ? ORDER BY name_key", (user_id,)
+            ).fetchall()
+        return [SavedProduct(id=row[0], **json.loads(row[1])) for row in rows]
+
+    def save_product(self, product: Product, user_id: str = DEFAULT_USER) -> SavedProduct:
+        """Saving a name that already exists updates it, so 'Keychain' and 'keychain' are one."""
+        key = product.name.casefold()
+        with closing(self._connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO products (user_id, name_key, data) VALUES (?, ?, ?) "
+                "ON CONFLICT (user_id, name_key) DO UPDATE SET data = excluded.data",
+                (user_id, key, product.model_dump_json()),
+            )
+            row = conn.execute(
+                "SELECT id FROM products WHERE user_id = ? AND name_key = ?", (user_id, key)
+            ).fetchone()
+        return SavedProduct(id=row[0], **product.model_dump())
+
+    def delete_product(self, product_id: int, user_id: str = DEFAULT_USER) -> bool:
+        with closing(self._connect()) as conn, conn:
+            cur = conn.execute(
+                "DELETE FROM products WHERE id = ? AND user_id = ?", (product_id, user_id)
             )
         return cur.rowcount > 0

@@ -169,19 +169,33 @@ function renderAttention(list) {
   );
 }
 
-async function copyReminder(o) {
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    legacyCopy(text);
+  }
+}
+
+// Shows the message first so it can be read and edited, then copied.
+async function openReminder(o) {
   try {
     const r = await api(`/orders/${o.id}/reminder`);
-    try {
-      await navigator.clipboard.writeText(r.message);
-    } catch {
-      legacyCopy(r.message);
-    }
-    toast("Reminder copied. Paste it in WhatsApp.");
+    $("#reminder-sub").textContent =
+      `For ${o.customer}. ${r.days_waiting === 0 ? "Handed over today" : `Waiting ${plural(r.days_waiting, "day")}`}${r.firm ? ", so the wording is a little firmer." : "."}`;
+    $("#reminder-text").value = r.message;
+    $("#reminder-dialog").showModal();
+    $("#reminder-copy").focus();
   } catch (err) {
     showError(err, ordersMessage);
   }
 }
+
+$("#reminder-copy").addEventListener("click", async () => {
+  await copyText($("#reminder-text").value);
+  toast("Copied. Paste it in WhatsApp.");
+});
+$("#reminder-close").addEventListener("click", () => $("#reminder-dialog").close());
 
 function renderStats(s) {
   const owedOrders = ordersState.list.filter(isOwed);
@@ -301,7 +315,7 @@ function orderRow(o) {
   };
   if (isOwed(o)) {
     action("Mark paid", () => openPayDialog(o), true);
-    action("Copy reminder", () => void copyReminder(o));
+    action("Reminder", () => void openReminder(o));
   }
   else if (o.status === "ready" && !o.paid_at) action("Mark delivered", () => advance(o, "delivered"), true);
   else if (o.status === "making" && !o.paid_at) action("Mark ready", () => advance(o, "ready"), true);
@@ -470,6 +484,7 @@ function openOrderDialog(order, focus = "") {
   $("#o-more").open = Boolean(order);
 
   $("#o-item").value = order?.item ?? "";
+  showRemember();
   $("#o-customer").value = order?.customer ?? "";
   $("#o-source").value = order?.source ?? "instagram";
   $("#o-due").value = order?.due_date ?? "";
@@ -948,6 +963,7 @@ function addExtra(values = {}) {
   const price = extraField("", "Price (₹)", { type: "number", inputmode: "decimal", min: "0", step: "any" });
   const materials = extraField("", "Materials (₹)", { type: "number", inputmode: "decimal", min: "0", step: "any", placeholder: "0" });
   const hours = extraField("", "Hours", { type: "number", inputmode: "decimal", min: "0", step: "any" });
+  name.input.setAttribute("list", "products");
   name.input.value = values.name ?? "";
   price.input.value = values.price ?? "";
   materials.input.value = values.materials_cost || "";
@@ -992,6 +1008,7 @@ function addExtra(values = {}) {
     showTotal();
   });
   li.addEventListener("input", showTotal);
+  name.input.addEventListener("change", () => fillFromProduct(name.input, materials.input, hours.input));
   extraList.append(li);
   showTotal();
   return name.input;
@@ -1133,3 +1150,137 @@ $("#o-suggest-all").addEventListener("click", async () => {
       : "Prices suggested. Change any you like.",
   );
 });
+
+
+/* ---------- my items (saved materials and hours) ---------- */
+
+const itemsState = { list: [] };
+const itemsMessage = $("#items-message");
+
+async function loadProducts() {
+  try {
+    itemsState.list = await api("/products");
+  } catch {
+    itemsState.list = [];
+  }
+  $("#products").replaceChildren(
+    ...itemsState.list.map((p) => {
+      const option = el("option");
+      option.value = p.name;
+      return option;
+    }),
+  );
+}
+
+const findProduct = (name) => itemsState.list.find((p) => p.name.toLowerCase() === name.trim().toLowerCase());
+
+// Fills materials and hours from a saved item, but never overwrites what was already typed.
+function fillFromProduct(nameInput, materialsInput, hoursInput) {
+  const product = findProduct(nameInput.value);
+  if (!product) return false;
+  let filled = false;
+  if (materialsInput.value === "" && product.materials_cost > 0) {
+    materialsInput.value = String(product.materials_cost);
+    filled = true;
+  }
+  if (hoursInput.value === "" && product.hours) {
+    hoursInput.value = String(product.hours);
+    filled = true;
+  }
+  if (filled) toast(`Filled in from your saved ${product.name}`);
+  return filled;
+}
+
+$("#o-item").addEventListener("change", () => {
+  fillFromProduct($("#o-item"), $("#o-materials"), $("#o-hours"));
+  showRemember();
+});
+$("#o-item").addEventListener("input", showRemember);
+$("#q-item").addEventListener("change", () => fillFromProduct($("#q-item"), $("#q-materials"), $("#q-hours")));
+
+// "Remember this item" appears for a name that is not saved yet.
+function showRemember() {
+  const name = $("#o-item").value.trim();
+  $("#o-remember").hidden = name === "" || Boolean(findProduct(name));
+}
+
+$("#o-remember").addEventListener("click", async () => {
+  const name = $("#o-item").value.trim();
+  try {
+    await saveProduct({ name, materials_cost: numberOr("#o-materials", 0), hours: $("#o-hours").value || null });
+    toast(`Saved ${name} to My items`);
+    showRemember();
+  } catch (err) {
+    showError(err, orderMessage);
+  }
+});
+
+async function saveProduct(body) {
+  const saved = await api("/products", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  await loadProducts();
+  return saved;
+}
+
+function drawItems() {
+  $("#items-empty").hidden = itemsState.list.length > 0;
+  $("#items-list").replaceChildren(
+    ...itemsState.list.map((p) => {
+      const li = el("li", "items-row");
+      const text = [`${p.name}`, `materials ${money(p.materials_cost)}`, p.hours ? `${p.hours} h` : "no hours saved"];
+      const label = el("span", "", text.join(" · "));
+      const edit = el("button", "btn small ghost", "Edit");
+      edit.type = "button";
+      edit.addEventListener("click", () => {
+        $("#i-name").value = p.name;
+        $("#i-materials").value = p.materials_cost || "";
+        $("#i-hours").value = p.hours ?? "";
+        $("#i-materials").focus();
+      });
+      const remove = el("button", "btn small ghost", "Remove");
+      remove.type = "button";
+      remove.addEventListener("click", async () => {
+        try {
+          await api(`/products/${p.id}`, { method: "DELETE" });
+          await loadProducts();
+          drawItems();
+        } catch (err) {
+          showError(err, itemsMessage);
+        }
+      });
+      li.append(label, edit, remove);
+      return li;
+    }),
+  );
+}
+
+$("#my-items").addEventListener("click", async () => {
+  clearMessage(itemsMessage);
+  await loadProducts();
+  drawItems();
+  $("#items-dialog").showModal();
+});
+$("#items-close").addEventListener("click", () => $("#items-dialog").close());
+
+$("#items-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage(itemsMessage);
+  try {
+    await saveProduct({
+      name: $("#i-name").value.trim(),
+      materials_cost: numberOr("#i-materials", 0),
+      hours: $("#i-hours").value || null,
+    });
+    drawItems();
+    $("#items-form").reset();
+    toast("Item saved");
+    $("#i-name").focus();
+  } catch (err) {
+    showError(err, itemsMessage);
+  }
+});
+
+void appReady.then(loadProducts);
