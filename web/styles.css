@@ -310,6 +310,9 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   100% { transform: rotate(0); }
 }
 
+.attention { margin-top: 16px; padding: 10px 14px; font-size: 15px; color: var(--ink-2); background: var(--hover); border-left: 3px solid var(--alert); border-radius: 0 8px 8px 0; }
+.attention strong { display: block; margin-bottom: 2px; color: var(--ink); }
+.attention .late { font-weight: 600; color: var(--alert); }
 .empty-note { max-width: 36ch; color: var(--ink-2); }
 
 /* ---------- listing text ---------- */

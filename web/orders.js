@@ -107,10 +107,12 @@ async function loadOrders() {
     ordersState.fetchedAt = Date.now();
     renderStats(summary);
     renderGroups(list);
+    renderAttention(list);
     renderLowest(summary.lowest);
     renderTimerBar();
     tick();
     $("#orders-empty").hidden = list.length > 0;
+    $("#orders-export").hidden = list.length === 0;
     $("#customers").replaceChildren(
       ...[...new Set(list.map((o) => o.customer))].map((name) => {
         const option = el("option");
@@ -124,6 +126,62 @@ async function loadOrders() {
 }
 
 const isOwed = (o) => o.status === "delivered" && !o.paid_at;
+
+// "due today", "due tomorrow", "due in 3 days", "late by 2 days". Late is the only red one.
+function dueText(iso) {
+  const days = Math.round((dueDate(iso) - startOfDay(new Date())) / 86400000);
+  if (days < 0) return { text: `late by ${plural(-days, "day")}`, late: true, days };
+  if (days === 0) return { text: "due today", late: false, days };
+  if (days === 1) return { text: "due tomorrow", late: false, days };
+  return { text: `due in ${days} days`, late: false, days };
+}
+
+const OWED_LATE_DAYS = 7;
+const DUE_SOON_DAYS = 2;
+
+// What needs you first: unpaid for a week, overdue, or due within two days.
+function attentionItems(list) {
+  const items = [];
+  for (const o of list) {
+    if (o.paid_at) continue;
+    if (isOwed(o)) {
+      const days = daysAgo(o.delivered_at || o.created_at);
+      if (days >= OWED_LATE_DAYS) items.push({ o, rank: 0, text: `${o.customer} has not paid for ${days} days` });
+    } else if (o.due_date) {
+      const due = dueText(o.due_date);
+      if (due.late) items.push({ o, rank: 1, text: `${o.customer}'s ${o.item} is ${due.text}` });
+      else if (due.days <= DUE_SOON_DAYS) items.push({ o, rank: 2, text: `${o.customer}'s ${o.item} is ${due.text}` });
+    }
+  }
+  return items.sort((a, b) => a.rank - b.rank);
+}
+
+function renderAttention(list) {
+  const box = $("#attention");
+  const items = attentionItems(list);
+  box.hidden = items.length === 0;
+  const shown = items.slice(0, 4);
+  const more = items.length - shown.length;
+  box.replaceChildren(
+    el("strong", "", "Needs you first"),
+    ...shown.map((i) => el("div", i.rank < 2 ? "late" : "", i.text)),
+    ...(more > 0 ? [el("div", "", `and ${more} more`)] : []),
+  );
+}
+
+async function copyReminder(o) {
+  try {
+    const r = await api(`/orders/${o.id}/reminder`);
+    try {
+      await navigator.clipboard.writeText(r.message);
+    } catch {
+      legacyCopy(r.message);
+    }
+    toast("Reminder copied. Paste it in WhatsApp.");
+  } catch (err) {
+    showError(err, ordersMessage);
+  }
+}
 
 function renderStats(s) {
   const owedOrders = ordersState.list.filter(isOwed);
@@ -223,9 +281,8 @@ function orderRow(o) {
     const days = daysAgo(o.delivered_at || o.created_at);
     addPart(`delivered ${whenText(days)}`, days >= 7 ? "late" : "");
   } else if (o.due_date) {
-    const due = dueDate(o.due_date);
-    const late = due < startOfDay(new Date());
-    addPart(`${late ? "was due" : "due"} ${shortDate(due)}`, late ? "late" : "");
+    const due = dueText(o.due_date);
+    addPart(`${due.text} (${shortDate(dueDate(o.due_date))})`, due.late ? "late" : "");
   }
   info.append(meta);
   if (!o.paid_at && o.status !== "delivered") info.append(timerControls(o));
@@ -242,7 +299,10 @@ function orderRow(o) {
     b.addEventListener("click", handler);
     actions.append(b);
   };
-  if (isOwed(o)) action("Mark paid", () => openPayDialog(o), true);
+  if (isOwed(o)) {
+    action("Mark paid", () => openPayDialog(o), true);
+    action("Copy reminder", () => void copyReminder(o));
+  }
   else if (o.status === "ready" && !o.paid_at) action("Mark delivered", () => advance(o, "delivered"), true);
   else if (o.status === "making" && !o.paid_at) action("Mark ready", () => advance(o, "ready"), true);
   else if (o.paid_at && o.per_hour === null) action("Add hours", () => openOrderDialog(o, "hours"), true);

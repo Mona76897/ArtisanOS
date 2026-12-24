@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import io
 import os
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
@@ -14,10 +15,20 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
-from core.orders import Order, OrderIn, OrderPatch, Summary, apply_patch, new_order, summarize
+from core.orders import (
+    Order,
+    OrderIn,
+    OrderPatch,
+    Summary,
+    apply_patch,
+    discount_given,
+    new_order,
+    summarize,
+)
 from core.pricing import PriceBreakdown, calculate_price
 from core.profile import SellerProfile
 from core.quote import Quote, build_quote
+from core.reminder import Reminder, build_reminder
 from core.storage import SavedListing, SQLiteStorage, Storage
 from core.voice import MAX_AUDIO_BYTES, VoiceError, VoiceOrder, parse_order_audio
 
@@ -181,6 +192,78 @@ def read_orders(storage: Storage = Depends(get_storage)) -> list[Order]:
 def orders_summary(storage: Storage = Depends(get_storage)) -> Summary:
     profile = storage.get_profile()
     return summarize(storage.list_orders(), profile.hourly_rate if profile else None)
+
+
+IST = timezone(timedelta(hours=5, minutes=30))  # sellers count days in India time
+
+
+@app.get(
+    "/orders/{order_id}/reminder",
+    response_model=Reminder,
+    responses={404: {"description": "No such order"}, 409: {"description": "Nothing is owed"}},
+)
+def order_reminder(order_id: int, storage: Storage = Depends(get_storage)) -> Reminder:
+    order = storage.get_order(order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    profile = storage.get_profile()
+    currency = profile.currency if profile else "INR"
+    try:
+        return build_reminder(order, currency, datetime.now(IST).date())
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.get("/orders.csv")
+def export_orders(storage: Storage = Depends(get_storage)) -> Response:
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        [
+            "id",
+            "date",
+            "customer",
+            "items",
+            "source",
+            "status",
+            "due_date",
+            "quoted_price",
+            "price_charged",
+            "discount",
+            "materials",
+            "hours",
+            "paid_on",
+            "pay_method",
+            "per_hour",
+            "notes",
+        ]
+    )
+    for o in storage.list_orders():
+        writer.writerow(
+            [
+                o.id,
+                o.created_at[:10],
+                csv_safe(o.customer),
+                csv_safe(o.item),
+                o.source,
+                o.status,
+                o.due_date or "",
+                o.quoted_price,
+                "" if o.price_charged is None else o.price_charged,
+                discount_given(o),
+                o.materials_cost,
+                "" if o.hours is None else o.hours,
+                o.paid_at[:10] if o.paid_at else "",
+                o.pay_method or "",
+                "" if o.per_hour is None else o.per_hour,
+                csv_safe(o.notes),
+            ]
+        )
+    return Response(
+        content="\ufeff" + out.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="artisan-orders.csv"'},
+    )
 
 
 @app.patch("/orders/{order_id}", response_model=Order)
