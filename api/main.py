@@ -29,6 +29,7 @@ from core.pricing import PriceBreakdown, calculate_price
 from core.products import Product, SavedProduct
 from core.profile import SellerProfile
 from core.quote import Quote, build_quote
+from core.receipt import Receipt, build_receipt
 from core.reminder import Reminder, build_reminder
 from core.storage import SavedListing, SQLiteStorage, Storage
 from core.voice import MAX_AUDIO_BYTES, VoiceError, VoiceOrder, parse_order_audio
@@ -210,7 +211,25 @@ def order_reminder(order_id: int, storage: Storage = Depends(get_storage)) -> Re
     profile = storage.get_profile()
     currency = profile.currency if profile else "INR"
     try:
-        return build_reminder(order, currency, datetime.now(IST).date())
+        return build_reminder(
+            order, currency, datetime.now(IST).date(), profile.upi_id if profile else ""
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+
+
+@app.get(
+    "/orders/{order_id}/receipt",
+    response_model=Receipt,
+    responses={404: {"description": "No such order"}, 409: {"description": "Not paid yet"}},
+)
+def order_receipt(order_id: int, storage: Storage = Depends(get_storage)) -> Receipt:
+    order = storage.get_order(order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    profile = storage.get_profile()
+    try:
+        return build_receipt(order, profile.currency if profile else "INR")
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
 

@@ -5,7 +5,9 @@ hourly_rate has no default on purpose: a silent default of 0 would under-price e
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+import re
+
+from pydantic import BaseModel, Field, field_validator
 
 
 class SellerProfile(BaseModel):
@@ -18,3 +20,12 @@ class SellerProfile(BaseModel):
     fee_pct: float = Field(default=0.0, ge=0, lt=1)  # fraction of the sale price
     fixed_fee: float = Field(default=0.0, ge=0)
     round_to: float = Field(default=1.0, gt=0)
+    upi_id: str = Field(default="", max_length=80)  # like name@okaxis; blank means not shared
+
+    @field_validator("upi_id", mode="before")
+    @classmethod
+    def _check_upi(cls, value):
+        value = value.strip() if isinstance(value, str) else value
+        if value and not re.fullmatch(r"[\w.\-]{2,}@[A-Za-z][A-Za-z0-9]{1,}", value):
+            raise ValueError("UPI ID should look like name@bank")
+        return value

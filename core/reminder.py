@@ -28,7 +28,7 @@ def days_waiting(order: Order, today: date) -> int:
     return max(0, (today - start).days)
 
 
-def build_reminder(order: Order, currency: str, today: date) -> Reminder:
+def build_reminder(order: Order, currency: str, today: date, upi_id: str = "") -> Reminder:
     """Raises ValueError if nothing is owed, so a paid order never gets a reminder."""
     owed = amount_owed(order)
     if owed <= 0:
@@ -53,5 +53,7 @@ def build_reminder(order: Order, currency: str, today: date) -> Reminder:
     else:
         lines.append(f"This is a small reminder that the payment of {amount} is still pending.")
         lines.append("You can pay by UPI or cash, whichever is easier for you.")
+    if upi_id:
+        lines.append(f"UPI ID: {upi_id}")
     lines.append("Thank you so much!")
     return Reminder(days_waiting=days, firm=firm, message="\n".join(lines))

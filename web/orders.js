@@ -178,9 +178,23 @@ async function copyText(text) {
 }
 
 // Shows the message first so it can be read and edited, then copied.
+async function openReceipt(o) {
+  try {
+    const r = await api(`/orders/${o.id}/receipt`);
+    $("#reminder-title").textContent = "Receipt";
+    $("#reminder-sub").textContent = `For ${o.customer}. Send it once the money has arrived.`;
+    $("#reminder-text").value = r.message;
+    $("#reminder-dialog").showModal();
+    $("#reminder-copy").focus();
+  } catch (err) {
+    showError(err, ordersMessage);
+  }
+}
+
 async function openReminder(o) {
   try {
     const r = await api(`/orders/${o.id}/reminder`);
+    $("#reminder-title").textContent = "Payment reminder";
     $("#reminder-sub").textContent =
       `For ${o.customer}. ${r.days_waiting === 0 ? "Handed over today" : `Waiting ${plural(r.days_waiting, "day")}`}${r.firm ? ", so the wording is a little firmer." : "."}`;
     $("#reminder-text").value = r.message;
@@ -320,6 +334,7 @@ function orderRow(o) {
   else if (o.status === "ready" && !o.paid_at) action("Mark delivered", () => advance(o, "delivered"), true);
   else if (o.status === "making" && !o.paid_at) action("Mark ready", () => advance(o, "ready"), true);
   else if (o.paid_at && o.per_hour === null) action("Add hours", () => openOrderDialog(o, "hours"), true);
+  if (o.paid_at) action("Receipt", () => void openReceipt(o));
   action("Edit", () => openOrderDialog(o));
 
   li.append(info, amount, actions);
