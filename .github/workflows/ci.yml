@@ -28,3 +28,43 @@ jobs:
 
       - name: Test
         run: pytest -q
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t artisanos:ci .
+
+      - name: Start it with a data volume
+        run: docker run -d --name artisan -p 8000:8000 -v artisan-ci-data:/data artisanos:ci
+
+      - name: Wait until it is healthy
+        run: |
+          for i in $(seq 1 30); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' artisan)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && exit 0
+            sleep 2
+          done
+          docker logs artisan
+          exit 1
+
+      - name: Check the page and the API answer
+        run: |
+          curl -fsS http://localhost:8000/health
+          curl -fsS http://localhost:8000/ | grep -q "Artisan OS"
+          curl -fsS -X PUT http://localhost:8000/profile \
+            -H 'content-type: application/json' -d '{"hourly_rate": 100}'
+          curl -fsS http://localhost:8000/orders.csv | head -c 80
+
+      - name: Check it does not run as root and keeps data in the volume
+        run: |
+          test "$(docker exec artisan id -u)" != "0"
+          docker exec artisan test -f /data/artisan.db
+
+      - name: Show logs if anything failed
+        if: failure()
+        run: docker logs artisan
