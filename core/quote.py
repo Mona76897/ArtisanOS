@@ -60,5 +60,7 @@ def build_quote(
     if deposit:
         advance = money(deposit, profile.currency)
         lines.append(f"To start, I take {advance} in advance and the rest on delivery.")
+        if profile.upi_id:
+            lines.append(f"UPI ID: {profile.upi_id}")
     lines.append("Let me know if you'd like me to go ahead.")
     return Quote(price=price, deposit=deposit, breakdown=breakdown, message="\n".join(lines))

@@ -561,6 +561,7 @@ function fillSettings(profile) {
   $("#s-round").value = profile?.round_to ?? "";
   $("#s-currency").value = profile?.currency ?? "";
   $("#s-voice").value = profile?.voice ?? "";
+  $("#s-upi").value = profile?.upi_id ?? "";
 }
 
 function openSettings() {
@@ -587,6 +588,7 @@ $("#settings-form").addEventListener("submit", async (e) => {
     round_to: numberOr("#s-round", 1),
     currency: ($("#s-currency").value.trim() || "INR").toUpperCase(),
     voice: $("#s-voice").value.trim(),
+    upi_id: $("#s-upi").value.trim(),
   };
   const save = $("#save-settings");
   save.disabled = true;

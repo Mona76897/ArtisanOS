@@ -83,6 +83,7 @@ The Orders tab tracks each order from "being made" to "paid":
 - **Due dates**: each order says due today, due tomorrow, due in N days or late by N days (late in red). A "Needs you first" box at the top lists unpaid-for-a-week, late and due-soon orders.
 - **Orders CSV**: Download CSV on the Orders page gives every order (price, discount, materials, hours, paid date, per hour) for Excel or Google Sheets.
 - **My items**: save what you make (keychain, bouquet) with the usual materials cost and hours. Typing the name in an order, an extra item or a quote fills them in, and "Remember this item" in the order form saves a new one.
+- **UPI ID and receipt**: save your UPI ID in Shop settings and it is added to payment reminders and advance requests. On a paid order, Receipt gives a thank-you message with the amount really received, how they paid and the date. Both are fixed templates, not AI.
 
 Tags are AI guesses, not real Etsy search data.
 
