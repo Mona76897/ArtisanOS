@@ -43,6 +43,25 @@ Open http://127.0.0.1:8000 for the UI (API docs are at `/docs`). On first visit 
 Shop settings box opens so you can save your hourly rate once. Then drop in a photo, enter
 materials and hours, and copy the title, caption, tags and price with one tap.
 
+### Accounts, the cover page and the AI limit
+
+- `/` is the cover page, `/login` signs in or up, and the app itself is at `/app`. The first time you
+  start the app, make an account on `/login?mode=signup`. The first account adopts anything you saved
+  before accounts existed, so earlier orders and listings are not lost.
+- Passwords are hashed with scrypt. The login is a signed, HttpOnly cookie (30 days). Each account
+  only ever sees its own orders, listings, items and settings. Repeated wrong passwords are slowed
+  down (8 tries per 15 minutes per email and address).
+- Gemini is the only thing that costs money, so listings and voice orders are limited per account:
+  `ARTISAN_AI_PER_MINUTE` (default 6) and `ARTISAN_AI_PER_DAY` (default 60, counted in India time and
+  kept in the database). A batch of photos waits out the per-minute limit by itself. Prices, orders,
+  reminders and exports are never limited.
+- Settings (environment variables): `ARTISAN_INVITE_CODE` closes sign-ups to people who know the
+  code, `SESSION_SECRET` sets the cookie signing key (otherwise a random one is kept beside the
+  database), and `ARTISAN_SECURE_COOKIES=1` makes the cookie https-only once it is online.
+- The limits are counted inside one process. That is right for one container; several servers would
+  need a shared store such as DynamoDB or Redis. Behind a proxy or load balancer, the login throttle
+  sees the proxy's address, so it needs the real client address passed on before it can tell visitors apart.
+
 ### Run it with Docker
 
 ```powershell

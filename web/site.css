@@ -1,0 +1,103 @@
+/* The cover page and the login page. Colours, fonts, buttons and the stitched background come
+   from styles.css, so the themes (Linen, Boro, Sage, ...) work here too. */
+
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 5; padding: 8px 12px; background: var(--ink); color: var(--paper); border-radius: 8px; }
+
+.site { max-width: 1120px; margin: 0 auto; padding: 0 24px 56px; }
+
+.site-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 22px 0; }
+.site-top .brand { white-space: nowrap; }
+.site-top nav { display: flex; align-items: center; gap: 10px; }
+.site-top .login-link { white-space: nowrap; }
+@media (max-width: 520px) { .site-top #nav-start { display: none; } }
+.site-top .login-link { padding: 10px 14px; font-weight: 600; color: var(--ink); }
+
+/* ---------- hero ---------- */
+.hero { display: grid; gap: 40px; align-items: center; padding: 28px 0 72px; }
+@media (min-width: 900px) { .hero { grid-template-columns: 1.08fr 0.92fr; gap: 56px; padding-top: 56px; } }
+
+.hero h1 {
+  margin: 0 0 22px; max-width: 13ch;
+  font: 400 clamp(2.5rem, 7.2vw, 5.2rem) / 1.02 var(--head);
+  letter-spacing: -0.015em; text-wrap: balance;
+}
+.hero .lede { margin: 0 0 30px; max-width: 46ch; font: 400 clamp(1.15rem, 2.2vw, 1.4rem) / 1.5 var(--text); color: var(--ink-2); }
+.cta-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.cta-row .btn { min-height: 52px; padding: 12px 26px; font-size: 17px; }
+.cta-note { margin: 16px 0 0; font: 500 1.35rem / 1.2 var(--hand); color: var(--thread); }
+
+.motif-stage { position: relative; justify-self: center; width: min(100%, 440px); aspect-ratio: 1; }
+.motif-stage svg { width: 100%; height: 100%; overflow: visible; }
+.m-ring { stroke-width: 6; }
+.m-yarn { fill: none; stroke-width: 9; stroke-linecap: round; stroke-linejoin: round; }
+.m-ply { fill: none; stroke: var(--paper); stroke-width: 1.6; stroke-dasharray: 1.5 5; opacity: 0.7; }
+.m-round:not(.still) .m-yarn { stroke-dasharray: 1; stroke-dashoffset: 1; animation: stitch 0.9s var(--delay) cubic-bezier(.4, 0, .2, 1) forwards; }
+.m-round:not(.still) .m-ply { opacity: 0; animation: fade 0.5s calc(var(--delay) + 0.6s) forwards; }
+@keyframes stitch { to { stroke-dashoffset: 0; } }
+@keyframes fade { to { opacity: 0.7; } }
+
+.price-tag {
+  position: absolute; left: -4%; bottom: 4%; transform: rotate(-4deg);
+  max-width: 230px; padding: 16px 18px 14px;
+  background: var(--surface); border: 2px solid var(--ink); border-radius: 6px 14px 14px 6px;
+  box-shadow: 5px 5px 0 color-mix(in srgb, var(--thread) 85%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--stitch) 38%, transparent); outline-offset: -7px;
+}
+.price-tag::before { content: ""; position: absolute; left: 12px; top: 50%; width: 11px; height: 11px; margin-top: -5px; border-radius: 50%; background: var(--paper); border: 2px solid var(--ink); }
+.price-tag p { margin: 0; padding-left: 20px; }
+.price-tag .what { font-size: 14px; color: var(--ink-2); }
+.price-tag .big { font: 400 2.1rem / 1.1 var(--head); }
+.price-tag .hand { font: 500 1.3rem / 1.15 var(--hand); color: var(--thread); }
+
+/* ---------- sections ---------- */
+.band { padding: 56px 0; border-top: 2px dashed color-mix(in srgb, var(--stitch) 30%, transparent); }
+.band h2 { margin: 0 0 14px; max-width: 26ch; font: 400 clamp(1.8rem, 4vw, 2.7rem) / 1.1 var(--head); text-wrap: balance; }
+.band .intro { margin: 0 0 36px; max-width: 52ch; font: 400 1.2rem / 1.5 var(--text); color: var(--ink-2); }
+
+.does { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
+.does li { display: grid; gap: 4px 28px; padding: 22px 0 22px 26px; border-bottom: 1px solid var(--line); position: relative; }
+.does li::before { content: ""; position: absolute; left: 0; top: 28px; width: 12px; height: 12px; border-radius: 50%; background: var(--c, var(--thread)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--c, var(--thread)) 22%, transparent); }
+.does li:nth-child(2) { --c: var(--marigold); }
+.does li:nth-child(3) { --c: var(--stitch); }
+.does li:nth-child(4) { --c: var(--ink-2); }
+.does h3 { margin: 0; font: 400 1.45rem / 1.2 var(--head); }
+.does p { margin: 0; max-width: 58ch; font: 400 1.1rem / 1.5 var(--text); color: var(--ink-2); }
+.does .say { margin-top: 6px; font: 500 1.35rem / 1.3 var(--hand); color: var(--thread); }
+@media (min-width: 820px) { .does li { grid-template-columns: 20rem 1fr; align-items: baseline; } .does .say { grid-column: 2; } }
+
+.know { display: grid; gap: 18px; }
+@media (min-width: 820px) { .know { grid-template-columns: 1fr 1fr; gap: 22px 28px; } }
+.note { position: relative; padding: 22px 24px 20px; background: var(--surface); border: 2px solid var(--ink); border-radius: 10px; outline: 2px dashed color-mix(in srgb, var(--stitch) 35%, transparent); outline-offset: -8px; }
+.note h3 { margin: 0 0 6px; font: 400 1.25rem / 1.2 var(--head); }
+.note p { margin: 0; font: 400 1.05rem / 1.5 var(--text); color: var(--ink-2); }
+.note.wide { grid-column: 1 / -1; box-shadow: 6px 6px 0 color-mix(in srgb, var(--thread) 85%, transparent); }
+
+.closing { text-align: center; }
+.closing h2 { margin-inline: auto; }
+.closing .cta-row { justify-content: center; }
+.closing .intro { margin-inline: auto; }
+.site-foot { padding-top: 28px; font-size: 14px; color: var(--ink-2); text-align: center; }
+
+/* ---------- login ---------- */
+.login-wrap { min-height: 100svh; display: grid; place-items: center; padding: 24px 16px 40px; }
+.login-card { width: min(100%, 430px); padding: 34px 32px 30px; background: var(--surface); border: 2px solid var(--ink); border-radius: 12px; box-shadow: 7px 7px 0 color-mix(in srgb, var(--thread) 85%, transparent); outline: 2px dashed color-mix(in srgb, var(--stitch) 38%, transparent); outline-offset: -9px; }
+.login-card .mini { width: 74px; height: 74px; display: block; margin: 0 auto 10px; overflow: visible; }
+.login-card h1 { margin: 0 0 4px; text-align: center; font: 400 2rem / 1.1 var(--head); }
+.login-card .sub { margin: 8px 0 22px; text-align: center; color: var(--ink-2); font: 400 1.1rem / 1.4 var(--text); }
+.mode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 22px; padding: 4px; background: var(--hover); border-radius: 10px; }
+.mode a { padding: 9px 10px; text-align: center; font-weight: 600; text-decoration: none; color: var(--ink-2); border-radius: 7px; }
+.mode a[aria-current="page"] { background: var(--surface); color: var(--ink); box-shadow: 0 0 0 1.5px var(--ink); }
+.login-card .field { margin-bottom: 14px; }
+.login-card .hint { margin: 6px 0 0; font-size: 14px; color: var(--ink-2); }
+.login-card .btn.primary { width: 100%; min-height: 50px; margin-top: 6px; font-size: 17px; }
+.login-card .back { display: block; margin-top: 20px; text-align: center; font-size: 15px; color: var(--ink-2); }
+.pw-row { position: relative; }
+.pw-row input { padding-right: 76px; }
+.pw-row button { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); min-height: 34px; padding: 4px 10px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink-2); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.pw-row button:hover { color: var(--ink); background: var(--hover); }
+
+@media (prefers-reduced-motion: reduce) {
+  .m-round:not(.still) .m-yarn { animation: none; stroke-dashoffset: 0; }
+  .m-round:not(.still) .m-ply { animation: none; opacity: 0.7; }
+}

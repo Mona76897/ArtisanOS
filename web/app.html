@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Artisan OS</title>
+  <meta name="description" content="Listings and prices for handmade sellers.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%23F5B335'/%3E%3Cpath d='M6 12c7 3 13 3 20 0M5 18c8 4 14 4 22 0M9 25c5-3 9-13 8-22' fill='none' stroke='%231B1F3B' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <script>
+    try { var t = localStorage.getItem("artisan-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <link rel="preload" href="fonts/young-serif-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-copy" viewBox="0 0 20 20"><rect x="7" y="3.5" width="9" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M4 7.5v7.2A1.8 1.8 0 0 0 5.8 16.5H12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-photo" viewBox="0 0 40 40"><rect x="5" y="9" width="30" height="23" rx="4" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="14" cy="18" r="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 28l8-7 7 6 5-4 8 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <header class="top">
+    <a class="brand" href="/" aria-label="Artisan OS, cover page">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="14" fill="#F5B335"/><path d="M6 12c7 3 13 3 20 0M5 18c8 4 14 4 22 0M9 25c5-3 9-13 8-22" fill="none" stroke="#1B1F3B" stroke-width="2" stroke-linecap="round"/></svg>
+      <span>Artisan OS</span>
+    </a>
+    <div class="top-actions">
+      <label class="theme-pick"><span class="sr-only">Colour theme</span>
+        <select id="theme" aria-label="Colour theme">
+          <option value="">Match my device</option>
+          <option value="linen">Linen, light</option>
+          <option value="boro">Boro, night</option>
+          <option value="sage">Sage</option>
+          <option value="rose">Rose</option>
+          <option value="clay">Clay</option>
+          <option value="ocean">Ocean</option>
+        </select>
+      </label>
+      <button type="button" class="btn ghost" id="open-settings">Shop settings</button>
+      <button type="button" class="btn ghost" id="logout" title="Log out">Log out</button>
+    </div>
+  </header>
+
+  <nav class="tabs" aria-label="Sections">
+    <a href="#listings" id="tab-listings" aria-current="page">Listings</a>
+    <a href="#orders" id="tab-orders">Orders</a>
+  </nav>
+
+  <main class="stage" id="view-listings">
+    <section class="bench" aria-labelledby="bench-title">
+      <h1 id="bench-title">New listing</h1>
+      <div class="modes" role="group" aria-label="How many items">
+        <button type="button" id="mode-one" aria-pressed="true">One item</button>
+        <button type="button" id="mode-many" aria-pressed="false">Several items</button>
+      </div>
+      <form id="make-form" autocomplete="off">
+        <label class="drop" id="drop">
+          <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" aria-label="Photo of your item">
+          <span class="drop-empty">
+            <svg class="drop-ic" aria-hidden="true"><use href="#i-photo"/></svg>
+            <strong>Choose a photo</strong>
+            <span>or drop it here. JPEG, PNG or WebP.</span>
+          </span>
+          <img id="preview" alt="Your item" hidden>
+          <span class="drop-change" hidden>Change photo</span>
+        </label>
+
+        <div class="pair">
+          <div class="field">
+            <label for="materials">Materials cost (<span class="cur">₹</span>)</label>
+            <input id="materials" type="number" inputmode="decimal" min="0" step="any" required>
+          </div>
+          <div class="field">
+            <label for="hours">Hours spent</label>
+            <input id="hours" type="number" inputmode="decimal" min="0" step="any" required>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="notes">Notes for the writer</label>
+          <textarea id="notes" rows="2" maxlength="1000" placeholder="Crochet bouquet, cotton yarn, red and blue flowers"></textarea>
+          <p class="hint">Say what it is and what it is made of. The listing only states what is visible or what you tell it.</p>
+        </div>
+
+        <details class="more">
+          <summary>Change packaging or courier for this item</summary>
+          <div class="pair">
+            <div class="field">
+              <label for="packaging">Packaging (<span class="cur">₹</span>)</label>
+              <input id="packaging" type="number" inputmode="decimal" min="0" step="any">
+            </div>
+            <div class="field">
+              <label for="courier">Courier (<span class="cur">₹</span>)</label>
+              <input id="courier" type="number" inputmode="decimal" min="0" step="any">
+            </div>
+          </div>
+          <p class="hint">Leave blank to use your shop settings.</p>
+        </details>
+
+        <div id="message" class="message" role="alert" hidden></div>
+        <button type="submit" class="btn primary wide" id="make">Make listing</button>
+      </form>
+
+      <form id="batch-form" autocomplete="off" hidden>
+        <label class="drop" id="batch-drop">
+          <input type="file" id="batch-photos" multiple accept="image/jpeg,image/png,image/webp" aria-label="Photos of your items">
+          <span class="drop-empty">
+            <svg class="drop-ic" aria-hidden="true"><use href="#i-photo"/></svg>
+            <strong>Choose up to 10 photos</strong>
+            <span>One photo per item. You add materials and hours for each.</span>
+          </span>
+        </label>
+        <ul class="batch-list" id="batch-list"></ul>
+        <div id="batch-message" class="message" role="alert" hidden></div>
+        <div class="batch-actions">
+          <button type="submit" class="btn primary" id="batch-make" disabled>Make listings</button>
+          <button type="button" class="btn ghost" id="batch-stop" hidden>Stop after this one</button>
+        </div>
+        <p class="hint">Uses your shop settings. Listings are made one at a time, and each is saved in Past listings.</p>
+      </form>
+    </section>
+
+    <section class="out" id="result-col" aria-label="Your listing">
+      <div class="tag-wrap" id="tag-wrap">
+        <svg class="string" viewBox="0 0 120 72" aria-hidden="true"><path d="M60 72C60 50 38 44 36 24C34 4 64 -2 68 22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <div class="tag is-empty" id="tag">
+          <span class="hole" aria-hidden="true"></span>
+          <p class="price" id="price">—</p>
+          <ul class="lines" id="lines"></ul>
+          <button type="button" class="btn small on-tag" data-copy="price" id="copy-price" hidden>
+            <svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy price</span>
+          </button>
+        </div>
+      </div>
+
+      <p class="empty-note" id="empty">Add a photo and the numbers, then choose Make listing. Your price and listing text appear here.</p>
+
+      <div id="result" hidden>
+        <div id="view">
+        <section class="piece">
+          <header>
+            <h2>Title</h2>
+            <button type="button" class="btn small" data-copy="title"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy title</span></button>
+          </header>
+          <p class="title" id="r-title"></p>
+        </section>
+        <section class="piece">
+          <header>
+            <h2>Caption</h2>
+            <button type="button" class="btn small" data-copy="caption"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy caption</span></button>
+          </header>
+          <p class="caption" id="r-caption"></p>
+        </section>
+        <section class="piece">
+          <header>
+            <h2>Tags</h2>
+            <span class="btns">
+              <button type="button" class="btn small" data-copy="tags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy tags</span></button>
+              <button type="button" class="btn small" data-copy="hashtags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy hashtags</span></button>
+            </span>
+          </header>
+          <ul class="chips" id="tags"></ul>
+        </section>
+        <section class="piece">
+          <header>
+            <h2>Copy for a shop</h2>
+          </header>
+          <span class="btns">
+            <button type="button" class="btn small" data-copy="instagram"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Instagram post</span></button>
+            <button type="button" class="btn small" data-copy="etsy-title"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Etsy title</span></button>
+            <button type="button" class="btn small" data-copy="etsy-tags"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Etsy tags</span></button>
+          </span>
+          <p class="hint">Instagram: caption plus hashtags. Etsy: tags are limited to 13 of up to 20 characters each.</p>
+        </section>
+        <div class="actions">
+          <button type="button" class="btn primary" data-copy="all"><svg class="ic" aria-hidden="true"><use href="#i-copy"/></svg><span class="label">Copy everything</span></button>
+          <button type="button" class="btn ghost" id="again">Try another version</button>
+          <button type="button" class="btn ghost" id="edit">Edit text</button>
+          <button type="button" class="btn ghost danger" id="delete">Delete</button>
+        </div>
+        </div>
+
+        <form id="editor" class="editor" autocomplete="off" hidden>
+          <div class="field">
+            <label for="e-title">Title</label>
+            <input id="e-title" type="text" minlength="3" maxlength="100" required>
+          </div>
+          <div class="field">
+            <label for="e-caption">Caption</label>
+            <textarea id="e-caption" rows="7" minlength="10" maxlength="2200" required></textarea>
+          </div>
+          <div class="field">
+            <label for="e-tags">Tags</label>
+            <textarea id="e-tags" rows="3" required></textarea>
+            <p class="hint">Separate tags with commas. Use 3 to 13 tags. The price stays the same.</p>
+          </div>
+          <div id="editor-message" class="message" role="alert" hidden></div>
+          <div class="dialog-actions">
+            <button type="submit" class="btn primary" id="save-edit">Save changes</button>
+            <button type="button" class="btn ghost" id="cancel-edit">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section class="past" aria-labelledby="past-title">
+      <div class="past-head">
+        <h2 id="past-title">Past listings</h2>
+        <a class="btn small" id="export" href="/listings.csv" download hidden>Download CSV</a>
+      </div>
+      <ul class="rows" id="history"></ul>
+      <p class="hint" id="history-empty">Listings you make appear here.</p>
+    </section>
+  </main>
+
+  <main class="orders" id="view-orders" hidden>
+    <div class="orders-head">
+      <h1>Orders</h1>
+      <div class="head-actions">
+        <a class="btn" id="orders-export" href="/orders.csv" download hidden>Download CSV</a>
+        <button type="button" class="btn" id="my-items">My items</button>
+        <button type="button" class="btn" id="new-quote">Quote a customer</button>
+        <button type="button" class="btn primary" id="new-order">New order</button>
+      </div>
+    </div>
+
+    <div class="attention" id="attention" hidden></div>
+
+    <div class="timer-bar" id="timer-bar" hidden>
+      <span class="what" id="timer-bar-what"></span>
+      <span class="clock" id="timer-bar-clock">0:00:00</span>
+      <button type="button" class="btn small" id="timer-bar-pause">Pause</button>
+      <span class="long" id="timer-bar-long" hidden>Running for hours. Pause it if you stopped.</span>
+    </div>
+
+    <div class="stats">
+      <section class="stat" aria-labelledby="st-owed-label">
+        <h2 id="st-owed-label">Owed to you</h2>
+        <p class="big" id="st-owed">–</p>
+        <p class="sub" id="st-owed-sub"></p>
+      </section>
+      <section class="stat" aria-labelledby="st-hourly-label">
+        <h2 id="st-hourly-label">What you really earn per hour</h2>
+        <p class="big" id="st-hourly">–</p>
+        <p class="sub" id="st-hourly-sub"></p>
+      </section>
+      <section class="stat" aria-labelledby="st-month-label">
+        <h2 id="st-month-label">Paid this month</h2>
+        <p class="big" id="st-month">–</p>
+        <p class="sub" id="st-month-sub"></p>
+      </section>
+    </div>
+
+    <p class="nudge" id="nudge" hidden></p>
+    <div id="orders-message" class="message" role="alert" hidden></div>
+    <div id="order-groups"></div>
+    <p class="hint empty-note" id="orders-empty" hidden>No orders yet. When a customer asks for something, choose New order. Mark it delivered, then paid, and this page shows who owes you and what your time really earns.</p>
+
+    <section class="lowest" id="lowest" aria-labelledby="lowest-title" hidden>
+      <h2 id="lowest-title">Earning the least per hour</h2>
+      <ul class="rows" id="lowest-list"></ul>
+    </section>
+  </main>
+
+  <dialog id="order-dialog" aria-labelledby="order-dialog-title">
+    <form id="order-form" autocomplete="off">
+      <h2 id="order-dialog-title">New order</h2>
+      <div class="voice" id="o-voice-wrap">
+        <button type="button" class="btn" id="o-speak">Speak the order</button>
+        <span id="o-voice-status" class="hint" aria-live="polite">Say it in Tamil, English or both.</span>
+      </div>
+      <p id="o-heard" class="heard" hidden></p>
+      <div class="field lead-in" id="o-from-wrap">
+        <label for="o-from">Start from a past listing (optional)</label>
+        <select id="o-from"><option value="">Choose a listing…</option></select>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="o-item">Item</label>
+          <input id="o-item" type="text" maxlength="120" required list="products">
+          <datalist id="products"></datalist>
+          <button type="button" class="btn small ghost remember" id="o-remember" hidden>Remember this item</button>
+        </div>
+        <div class="field">
+          <label for="o-customer">Customer</label>
+          <input id="o-customer" type="text" maxlength="80" required list="customers">
+          <datalist id="customers"></datalist>
+        </div>
+        <div class="field">
+          <label for="o-source">Where it came from</label>
+          <select id="o-source">
+            <option value="instagram">Instagram</option>
+            <option value="whatsapp">WhatsApp</option>
+            <option value="in_person">In person</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-due">Due date</label>
+          <input id="o-due" type="date">
+        </div>
+        <div class="field">
+          <label for="o-price">Price you quoted (<span class="cur">₹</span>)</label>
+          <input id="o-price" type="number" inputmode="decimal" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label for="o-materials">Materials cost (<span class="cur">₹</span>)</label>
+          <input id="o-materials" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label for="o-hours" id="o-hours-label">Hours it took</label>
+        <input id="o-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
+      </div>
+      <div class="chips" id="o-hours-chips" aria-label="Quick hours"></div>
+      <div class="timer-line" id="o-timer-line" hidden>
+        <span id="o-timer-text"></span>
+        <button type="button" class="btn small" id="o-timer-use">Use as hours</button>
+        <button type="button" class="btn small ghost" id="o-timer-reset">Reset timer</button>
+      </div>
+      <div class="suggest">
+        <button type="button" class="btn" id="o-suggest">Suggest a price</button>
+        <span id="o-suggest-hint" class="hint">Uses the materials cost and hours with your shop settings.</span>
+      </div>
+      <div id="o-extra-wrap" class="extra-wrap">
+        <ul id="o-extra-items" class="extra-items" aria-label="Other items in this order"></ul>
+        <p id="o-total" class="hint" hidden></p>
+        <button type="button" class="btn small" id="o-add-item">Add another item</button>
+        <button type="button" class="btn small" id="o-suggest-all" hidden>Suggest all prices</button>
+      </div>
+      <div class="field">
+        <label for="o-notes">Notes</label>
+        <textarea id="o-notes" rows="2" maxlength="500" placeholder="Colours, size, anything the customer asked for"></textarea>
+      </div>
+      <details class="more" id="o-more">
+        <summary>Progress, hours and payment</summary>
+        <div class="field">
+          <label for="o-status">Progress</label>
+          <select id="o-status">
+            <option value="making">Being made</option>
+            <option value="ready">Ready</option>
+            <option value="delivered">Delivered</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="o-charged">What they actually paid (<span class="cur">₹</span>)</label>
+          <input id="o-charged" type="number" inputmode="decimal" min="0" step="any" placeholder="Same as the quote">
+          <p class="hint">Gave a friend price? Enter the lower amount. It is saved as a discount.</p>
+        </div>
+        <label class="check"><input type="checkbox" id="o-paid"> Paid</label>
+        <div class="pair" id="o-paid-fields" hidden>
+          <div class="field">
+            <label for="o-method">How they paid</label>
+            <select id="o-method">
+              <option value="upi">UPI</option>
+              <option value="cash">Cash</option>
+              <option value="other">Other</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="o-ref">UPI reference (optional)</label>
+            <input id="o-ref" type="text" maxlength="80">
+          </div>
+        </div>
+      </details>
+      <div id="order-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-order">Save order</button>
+        <button type="button" class="btn ghost" id="cancel-order">Cancel</button>
+        <button type="button" class="btn ghost danger" id="delete-order" hidden>Delete order</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="quote-dialog" aria-labelledby="quote-title">
+    <form id="quote-form" autocomplete="off">
+      <h2 id="quote-title">Quote a customer</h2>
+      <p class="hint lead-in">Uses the hourly rate and costs from Shop settings, then writes a message you can paste into WhatsApp or Instagram.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="q-item">What do they want?</label>
+          <input id="q-item" type="text" maxlength="200" placeholder="Crochet bouquet" required list="products">
+        </div>
+        <div class="field">
+          <label for="q-customer">Their name (optional)</label>
+          <input id="q-customer" type="text" maxlength="100">
+        </div>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="q-materials">Materials cost (<span class="cur">₹</span>)</label>
+          <input id="q-materials" type="number" inputmode="decimal" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label for="q-hours">Hours it will take</label>
+          <input id="q-hours" type="number" inputmode="decimal" min="0.1" step="any" required>
+        </div>
+      </div>
+      <div class="chips" id="q-hours-chips" aria-label="Quick hours"></div>
+      <div class="pair">
+        <div class="field">
+          <label for="q-days">Ready in (days, optional)</label>
+          <input id="q-days" type="number" inputmode="numeric" min="1" max="365" step="1">
+        </div>
+        <div class="field">
+          <label for="q-deposit">Advance to ask for</label>
+          <select id="q-deposit">
+            <option value="0">None</option>
+            <option value="0.25">25%</option>
+            <option value="0.5">50%</option>
+          </select>
+        </div>
+      </div>
+      <div id="quote-message" class="message" role="alert" hidden></div>
+      <div id="quote-result" hidden>
+        <p class="quote-price">Price: <strong id="quote-price"></strong></p>
+        <label for="quote-text" class="label">Message to send (you can edit it)</label>
+        <textarea id="quote-text" rows="6"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="quote-go">Work out the price</button>
+        <button type="button" class="btn" id="quote-copy" hidden>Copy message</button>
+        <button type="button" class="btn" id="quote-order" hidden>Start an order</button>
+        <button type="button" class="btn ghost" id="quote-close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="reminder-dialog" aria-labelledby="reminder-title">
+    <form method="dialog" id="reminder-form">
+      <h2 id="reminder-title">Payment reminder</h2>
+      <p class="hint lead-in" id="reminder-sub"></p>
+      <label for="reminder-text" class="label">Message to send (you can edit it)</label>
+      <textarea id="reminder-text" rows="7"></textarea>
+      <div class="dialog-actions">
+        <button type="button" class="btn primary" id="reminder-copy">Copy message</button>
+        <button type="button" class="btn ghost" id="reminder-close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="items-dialog" aria-labelledby="items-title">
+    <form id="items-form" autocomplete="off">
+      <h2 id="items-title">My items</h2>
+      <p class="hint lead-in">Save what you make once, like keychain or bouquet, with the usual materials cost and hours. Typing the name in an order or quote then fills them in.</p>
+      <ul class="items-list" id="items-list"></ul>
+      <p class="hint" id="items-empty" hidden>Nothing saved yet. Add your first item below.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="i-name">Item name</label>
+          <input id="i-name" type="text" maxlength="80" placeholder="Keychain" required>
+        </div>
+        <div class="field">
+          <label for="i-materials">Usual materials cost (<span class="cur">₹</span>)</label>
+          <input id="i-materials" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label for="i-hours">Usual hours (optional)</label>
+        <input id="i-hours" type="number" inputmode="decimal" min="0" step="any">
+      </div>
+      <div id="items-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary">Save item</button>
+        <button type="button" class="btn ghost" id="items-close">Close</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pay-dialog" aria-labelledby="pay-title">
+    <form id="pay-form" autocomplete="off">
+      <h2 id="pay-title">Mark as paid</h2>
+      <p class="hint lead-in" id="pay-sub"></p>
+      <div class="field">
+        <label for="p-amount">Amount they paid (<span class="cur">₹</span>)</label>
+        <input id="p-amount" type="number" inputmode="decimal" min="0" step="any" required>
+        <p class="hint" id="p-amount-hint">Paid less than you quoted? Enter what you received. It is saved as a discount.</p>
+      </div>
+      <div class="field">
+        <span class="label" id="p-method-label">How they paid</span>
+        <div class="seg" role="radiogroup" aria-labelledby="p-method-label">
+          <label><input type="radio" name="p-method" value="upi" checked><span>UPI</span></label>
+          <label><input type="radio" name="p-method" value="cash"><span>Cash</span></label>
+          <label><input type="radio" name="p-method" value="other"><span>Other</span></label>
+        </div>
+      </div>
+      <div class="field" id="p-ref-wrap">
+        <label for="p-ref">UPI reference (optional)</label>
+        <input id="p-ref" type="text" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="p-hours">About how many hours did it take?</label>
+        <input id="p-hours" type="number" inputmode="decimal" min="0" step="any" placeholder="A rough guess is fine">
+        <div class="chips" id="p-hours-chips" aria-label="Quick hours"></div>
+        <p class="hint" id="p-timer-hint" hidden></p>
+        <p class="hint">Used to show what you really earn per hour. Leave it empty if you do not know.</p>
+      </div>
+      <div id="pay-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-pay">Save payment</button>
+        <button type="button" class="btn ghost" id="cancel-pay">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form id="settings-form" autocomplete="off">
+      <h2 id="settings-title">Shop settings</h2>
+      <p class="hint lead-in">Saved once. Every listing uses these, so you only enter the photo, materials and hours.</p>
+      <div class="pair">
+        <div class="field">
+          <label for="s-rate">Your hourly rate (<span class="cur">₹</span>)</label>
+          <input id="s-rate" type="number" inputmode="decimal" min="0" step="any" required>
+        </div>
+        <div class="field">
+          <label for="s-upi">Your UPI ID (optional)</label>
+          <input id="s-upi" type="text" maxlength="80" placeholder="name@okaxis" autocapitalize="off" spellcheck="false">
+          <p class="hint">Added to payment reminders and advance requests so customers know where to pay.</p>
+        </div>
+        <div class="field">
+          <label for="s-margin">Profit margin (%)</label>
+          <input id="s-margin" type="number" inputmode="decimal" min="0" max="500" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-packaging">Packaging per item (<span class="cur">₹</span>)</label>
+          <input id="s-packaging" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-courier">Courier per item (<span class="cur">₹</span>)</label>
+          <input id="s-courier" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-fee">Platform fee (%)</label>
+          <input id="s-fee" type="number" inputmode="decimal" min="0" max="99" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-fixed">Fixed fee per sale (<span class="cur">₹</span>)</label>
+          <input id="s-fixed" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="s-round">Round prices up to a multiple of</label>
+          <input id="s-round" type="number" inputmode="decimal" min="0.01" step="any" placeholder="1">
+        </div>
+        <div class="field">
+          <label for="s-currency">Currency code</label>
+          <input id="s-currency" type="text" maxlength="3" pattern="[A-Za-z]{3}" placeholder="INR">
+        </div>
+      </div>
+      <p class="hint">Margin is profit on top of materials, packaging and your time. Platform fees are taken from the selling price. Use 0 courier if the buyer pays shipping.</p>
+      <div class="field">
+        <label for="s-voice">How your captions should sound</label>
+        <textarea id="s-voice" rows="3" maxlength="500" placeholder="Warm, minimalist, no hype. Ships across India."></textarea>
+      </div>
+      <div id="settings-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-settings">Save settings</button>
+        <button type="button" class="btn ghost" id="cancel-settings">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="app.js"></script>
+  <script src="orders.js"></script>
+</body>
+</html>

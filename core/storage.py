@@ -10,6 +10,7 @@ import json
 import sqlite3
 from contextlib import closing
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 from typing import Protocol
 
@@ -22,6 +23,11 @@ from core.products import Product, SavedProduct
 from core.profile import SellerProfile
 
 DEFAULT_USER = "default"
+
+
+class User(BaseModel):
+    id: int
+    email: str
 
 
 class SavedListing(BaseModel):
@@ -102,6 +108,18 @@ class SQLiteStorage:
                     data TEXT NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_orders_user ON orders (user_id, id DESC);
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS ai_usage (
+                    user_id TEXT NOT NULL,
+                    day TEXT NOT NULL,
+                    used INTEGER NOT NULL,
+                    PRIMARY KEY (user_id, day)
+                );
                 CREATE TABLE IF NOT EXISTS products (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     user_id TEXT NOT NULL,
@@ -274,3 +292,60 @@ class SQLiteStorage:
                 "DELETE FROM products WHERE id = ? AND user_id = ?", (product_id, user_id)
             )
         return cur.rowcount > 0
+
+    # ---- accounts and AI usage (not scoped to one user, so not part of UserStorage) ----
+
+    def create_user(self, email: str, password_hash: str) -> User | None:
+        """None if the email is taken. The first account adopts the data that was saved before
+        accounts existed, so nothing from a local test run is lost."""
+        with closing(self._connect()) as conn, conn:
+            first = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+            try:
+                cur = conn.execute(
+                    "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
+                    (email, password_hash, datetime.now(UTC).isoformat()),
+                )
+            except sqlite3.IntegrityError:
+                return None
+            new_id = str(cur.lastrowid)
+            if first:
+                for table in ("profiles", "listings", "orders", "products"):
+                    conn.execute(
+                        f"UPDATE {table} SET user_id = ? WHERE user_id = ?",
+                        (new_id, DEFAULT_USER),
+                    )
+        return User(id=cur.lastrowid, email=email)
+
+    def find_user(self, email: str) -> tuple[User, str] | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, email, password_hash FROM users WHERE email = ?", (email,)
+            ).fetchone()
+        return (User(id=row[0], email=row[1]), row[2]) if row else None
+
+    def get_user(self, user_id: int) -> User | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        return User(id=row[0], email=row[1]) if row else None
+
+    def use_ai_today(self, user_id: str, day: str, limit: int) -> bool:
+        """Count one AI request for this day. False (and no count) once the day's limit is hit."""
+        with closing(self._connect()) as conn, conn:
+            conn.execute("INSERT OR IGNORE INTO ai_usage VALUES (?, ?, 0)", (user_id, day))
+            cur = conn.execute(
+                "UPDATE ai_usage SET used = used + 1 WHERE user_id = ? AND day = ? AND used < ?",
+                (user_id, day, limit),
+            )
+        return cur.rowcount > 0
+
+
+class UserStorage:
+    """The storage of one signed-in person: every call is for that user and nobody else."""
+
+    def __init__(self, storage: SQLiteStorage, user_id: int):
+        self._storage = storage
+        self._user_id = str(user_id)
+
+    def __getattr__(self, name: str):
+        method = getattr(self._storage, name)
+        return partial(method, user_id=self._user_id)

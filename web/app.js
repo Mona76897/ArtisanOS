@@ -17,10 +17,11 @@ const state = { profile: null, file: null, previewUrl: null, current: null, busy
 /* ---------- helpers ---------- */
 
 class AppError extends Error {
-  constructor(message, detail = "", status = 0) {
+  constructor(message, detail = "", status = 0, retryAfter = 0) {
     super(message);
     this.detail = detail;
     this.status = status;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -64,7 +65,7 @@ function messageFor(status, detail) {
   if (status === 502) return "The AI model could not write the listing. Wait a minute and try again.";
   if (status === 413) return "That photo is larger than 5 MB.";
   if (status === 415) return "Use a JPEG, PNG or WebP photo.";
-  if (status === 404 || status === 422) return detail || "Check the numbers and try again.";
+  if (status === 404 || status === 422 || status === 429) return detail || "Check the numbers and try again.";
   return "Something went wrong in the app. The terminal where it runs has the details.";
 }
 
@@ -81,11 +82,33 @@ async function api(path, options) {
   } catch {
     /* the body was not JSON */
   }
+  if (response.status === 401) {
+    // The session ended or there was never one: go to the login page and come back here.
+    location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
+    throw new AppError("Please log in", "", 401);
+  }
   if (!response.ok) {
     const detail = detailText(body);
-    throw new AppError(messageFor(response.status, detail), detail, response.status);
+    const wait = Number(response.headers.get("Retry-After")) || 0;
+    throw new AppError(messageFor(response.status, detail), detail, response.status, wait);
   }
   return body;
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// A burst limit asks for a short wait; a whole batch should wait it out instead of failing.
+async function postListing(item, onWait) {
+  try {
+    return await api("/listing", { method: "POST", body: listingForm(item) });
+  } catch (err) {
+    if (err.status !== 429 || err.retryAfter === 0 || err.retryAfter > 90) throw err;
+    for (let left = err.retryAfter; left > 0; left -= 1) {
+      onWait(left);
+      await sleep(1000);
+    }
+    return api("/listing", { method: "POST", body: listingForm(item) });
+  }
 }
 
 /* ---------- messages and toast ---------- */
@@ -809,6 +832,7 @@ $("#batch-form").addEventListener("submit", async (e) => {
   let made = 0;
   let failed = 0;
   let lost = false;
+  let limitMessage = "";
 
   for (const [n, item] of todo.entries()) {
     if (batch.stop) break;
@@ -816,9 +840,8 @@ $("#batch-form").addEventListener("submit", async (e) => {
     renderBatch();
     $("#batch-make").textContent = `Making ${n + 1} of ${todo.length}…`;
     try {
-      item.result = await api("/listing", {
-        method: "POST",
-        body: listingForm(item),
+      item.result = await postListing(item, (left) => {
+        $("#batch-make").textContent = `Waiting ${left}s for the AI limit…`;
       });
       item.status = "done";
       made += 1;
@@ -826,11 +849,13 @@ $("#batch-form").addEventListener("submit", async (e) => {
       item.status = "failed";
       item.error = err.message;
       failed += 1;
+      // No connection, or today's AI requests are used up: the rest of the batch cannot work.
       if (err.status === 0) lost = true;
+      if (err.status === 429) limitMessage = err.message;
     }
     renderBatch();
     $("#batch-make").textContent = `Making ${Math.min(n + 2, todo.length)} of ${todo.length}…`;
-    if (lost) break;
+    if (lost || limitMessage) break;
   }
 
   for (const item of batch.items) if (item.status === "making") item.status = "waiting";
@@ -842,6 +867,7 @@ $("#batch-form").addEventListener("submit", async (e) => {
   const last = [...batch.items].reverse().find((i) => i.status === "done" && i.result);
   if (made && last) showResult(last.result, { fresh: true, scroll: false });
   if (lost) showMessage(batchMessage, "Cannot reach the app. Check that it is still running in your terminal.");
+  else if (limitMessage) showMessage(batchMessage, `${limitMessage} The photos that are not made yet stay here.`);
   else if (failed) showMessage(batchMessage, `${made} made, ${failed} not made. Failed items are marked above.`);
   toast(made ? `${made} listing${made === 1 ? "" : "s"} ready` : "No listings were made");
 });
@@ -878,3 +904,11 @@ themePick.addEventListener("change", () => {
 });
 
 const appReady = init();
+
+$("#logout").addEventListener("click", async () => {
+  try {
+    await fetch("/auth/logout", { method: "POST" });
+  } finally {
+    location.href = "/login";
+  }
+});

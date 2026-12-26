@@ -39,7 +39,7 @@ jobs:
         run: docker build -t artisanos:ci .
 
       - name: Start it with a data volume
-        run: docker run -d --name artisan -p 8000:8000 -v artisan-ci-data:/data artisanos:ci
+        run: docker run -d --name artisan -p 8000:8000 -v artisan-ci-data:/data -e ARTISAN_AI_PER_DAY=5 artisanos:ci
 
       - name: Wait until it is healthy
         run: |
@@ -52,13 +52,18 @@ jobs:
           docker logs artisan
           exit 1
 
-      - name: Check the page and the API answer
+      - name: Check the pages, sign up, and that the data is behind the login
         run: |
           curl -fsS http://localhost:8000/health
-          curl -fsS http://localhost:8000/ | grep -q "Artisan OS"
-          curl -fsS -X PUT http://localhost:8000/profile \
+          curl -fsS http://localhost:8000/ | grep -q "Price it like it took hours"
+          curl -fsS http://localhost:8000/login | grep -q "Welcome back"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8000/orders)" = "401"
+          curl -fsS -c jar -X POST http://localhost:8000/auth/signup \
+            -H 'content-type: application/json' \
+            -d '{"email": "ci@example.com", "password": "correct horse"}'
+          curl -fsS -b jar -X PUT http://localhost:8000/profile \
             -H 'content-type: application/json' -d '{"hourly_rate": 100}'
-          curl -fsS http://localhost:8000/orders.csv | head -c 80
+          curl -fsS -b jar http://localhost:8000/orders.csv | head -c 80
 
       - name: Check it does not run as root and keeps data in the volume
         run: |
