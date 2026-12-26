@@ -7,9 +7,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# Dependencies first, so editing code does not reinstall them.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+# Dependencies first, so editing code does not reinstall them. requirements.lock pins every
+# package with a checksum, so the build is the same every time and never has to search versions.
+COPY requirements.lock .
+RUN pip install --no-cache-dir --default-timeout=100 --retries=8 --require-hashes -r requirements.lock
 
 COPY api ./api
 COPY core ./core

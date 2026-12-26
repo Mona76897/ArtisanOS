@@ -56,6 +56,11 @@ The image is small (`python:3.12-slim`), runs as a normal user rather than root,
 check on `/health`. Without a `GEMINI_API_KEY` everything that needs Gemini returns a clear error,
 and the rest (orders, quotes, timer, reminders) still works.
 
+The image installs from `requirements.lock`, which pins every package version with a checksum, so
+every build is identical and pip never has to search through old versions. When you change
+`requirements.txt`, regenerate it with Python 3.12:
+`pip install pip-tools && pip-compile --generate-hashes --strip-extras --allow-unsafe -o requirements.lock requirements.txt`.
+
 GitHub Actions builds the image on every pull request, starts it, waits for the health check,
 and calls the page and API before the PR can be merged.
 
