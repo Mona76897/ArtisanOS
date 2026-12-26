@@ -515,7 +515,7 @@ dialog h2 { font-size: 24px; font-weight: 700; letter-spacing: -0.015em; }
   .order-actions { justify-content: flex-start; }
 }
 
-.lowest { margin-top: 38px; }
+.lowest { margin-top: 38px; padding: 18px 20px 10px; }
 .lowest h2 { margin-bottom: 8px; font-size: 18px; font-weight: 700; }
 .plain-row { display: flex; justify-content: space-between; gap: 12px; padding: 12px 8px; border-bottom: 1px solid var(--line); }
 .plain-row b { font-variant-numeric: tabular-nums; }

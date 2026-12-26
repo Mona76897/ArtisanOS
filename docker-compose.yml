@@ -1,0 +1,16 @@
+# Start with:  docker compose up --build   then open http://localhost:8000
+# The Gemini key is read from your own terminal or a local .env file (never committed).
+services:
+  artisan:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+    volumes:
+      - artisan-data:/data
+    restart: unless-stopped
+
+volumes:
+  artisan-data:

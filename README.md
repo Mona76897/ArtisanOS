@@ -43,6 +43,22 @@ Open http://127.0.0.1:8000 for the UI (API docs are at `/docs`). On first visit 
 Shop settings box opens so you can save your hourly rate once. Then drop in a photo, enter
 materials and hours, and copy the title, caption, tags and price with one tap.
 
+### Run it with Docker
+
+```powershell
+$env:GEMINI_API_KEY="your-key-here"     # in the same terminal, never in a committed file
+docker compose up --build
+```
+
+Then open http://localhost:8000. The database lives in a Docker volume called `artisan-data`,
+so your orders survive restarts and rebuilds (`docker compose down -v` deletes them).
+The image is small (`python:3.12-slim`), runs as a normal user rather than root, and has a health
+check on `/health`. Without a `GEMINI_API_KEY` everything that needs Gemini returns a clear error,
+and the rest (orders, quotes, timer, reminders) still works.
+
+GitHub Actions builds the image on every pull request, starts it, waits for the health check,
+and calls the page and API before the PR can be merged.
+
 The same thing from the command line:
 
 Save your settings once:
