@@ -221,7 +221,7 @@ h1 {
 .pair .field { margin-bottom: 0; }
 .pair + .field, .pair + .hint { margin-top: 16px; }
 label { display: block; margin-bottom: 6px; font-size: 14px; font-weight: 600; }
-input[type="number"], input[type="text"], input[type="date"], select, textarea {
+input[type="number"], input[type="text"], input[type="date"], input[type="email"], input[type="password"], select, textarea {
   width: 100%;
   min-height: 44px;
   padding: 9px 12px;

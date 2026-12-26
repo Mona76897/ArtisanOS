@@ -8,6 +8,12 @@ services:
     environment:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # Optional. Set an invite code to keep sign-ups closed while testing.
+      ARTISAN_INVITE_CODE: ${ARTISAN_INVITE_CODE:-}
+      # Set to 1 once the app is served over https, so the login cookie is https-only.
+      ARTISAN_SECURE_COOKIES: ${ARTISAN_SECURE_COOKIES:-0}
+      ARTISAN_AI_PER_DAY: ${ARTISAN_AI_PER_DAY:-60}
+      ARTISAN_AI_PER_MINUTE: ${ARTISAN_AI_PER_MINUTE:-6}
     volumes:
       - artisan-data:/data
     restart: unless-stopped

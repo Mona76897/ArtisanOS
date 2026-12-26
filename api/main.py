@@ -4,16 +4,30 @@ later by writing a small adapter instead of rewriting the app."""
 from __future__ import annotations
 
 import csv
+import hmac
 import io
 import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from core.auth import (
+    DUMMY_HASH,
+    SESSION_DAYS,
+    AuthError,
+    check_password_rules,
+    clean_email,
+    hash_password,
+    load_secret,
+    make_token,
+    read_token,
+    verify_password,
+)
+from core.limits import SlidingWindow
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
 from core.orders import (
     Order,
@@ -31,7 +45,7 @@ from core.profile import SellerProfile
 from core.quote import Quote, build_quote
 from core.receipt import Receipt, build_receipt
 from core.reminder import Reminder, build_reminder
-from core.storage import SavedListing, SQLiteStorage, Storage
+from core.storage import SavedListing, SQLiteStorage, Storage, User, UserStorage
 from core.voice import MAX_AUDIO_BYTES, VoiceError, VoiceOrder, parse_order_audio
 
 MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -39,8 +53,155 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024  # 5 MB
 app = FastAPI(title="Artisan OS")
 
 
-def get_storage() -> Storage:
+SESSION_COOKIE = "artisan_session"
+IST = timezone(timedelta(hours=5, minutes=30))  # sellers count days in India time
+
+# Limits on the Gemini calls, which are the only ones that cost money. Override with env vars.
+AI_PER_MINUTE = int(os.environ.get("ARTISAN_AI_PER_MINUTE", "6"))
+AI_PER_DAY = int(os.environ.get("ARTISAN_AI_PER_DAY", "60"))
+ai_burst = SlidingWindow(AI_PER_MINUTE, 60)
+login_failures = SlidingWindow(8, 15 * 60)  # wrong passwords per person and address
+
+
+def get_db() -> SQLiteStorage:
     return SQLiteStorage(os.environ.get("ARTISAN_DB", "artisan.db"))
+
+
+def session_secret() -> bytes:
+    return load_secret(os.environ.get("SESSION_SECRET"), os.environ.get("ARTISAN_DB", "artisan.db"))
+
+
+def current_user(request: Request, db: SQLiteStorage = Depends(get_db)) -> User:
+    token = request.cookies.get(SESSION_COOKIE)
+    user_id = read_token(token, session_secret()) if token else None
+    user = db.get_user(user_id) if user_id is not None else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="Please log in")
+    return user
+
+
+def get_storage(user: User = Depends(current_user), db: SQLiteStorage = Depends(get_db)) -> Storage:
+    return UserStorage(db, user.id)  # type: ignore[return-value]
+
+
+def ai_guard(user: User = Depends(current_user), db: SQLiteStorage = Depends(get_db)) -> None:
+    """Runs before every Gemini call: a short burst limit and a daily cap per person."""
+    wait = ai_burst.take(str(user.id))
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"That was a lot at once. Please wait {int(wait) + 1} seconds and try again.",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    day = datetime.now(IST).date().isoformat()
+    if not db.use_ai_today(str(user.id), day, AI_PER_DAY):
+        raise HTTPException(
+            status_code=429,
+            detail=f"You have used today's {AI_PER_DAY} AI requests. They reset at midnight.",
+            headers={"Retry-After": "3600"},
+        )
+
+
+class Credentials(BaseModel):
+    email: str = Field(max_length=254)
+    password: str = Field(max_length=500)
+    invite: str = Field(default="", max_length=100)
+
+
+def _start_session(response: Response, user: User) -> None:
+    response.set_cookie(
+        SESSION_COOKIE,
+        make_token(user.id, session_secret()),
+        max_age=SESSION_DAYS * 86400,
+        httponly=True,
+        samesite="lax",
+        secure=os.environ.get("ARTISAN_SECURE_COOKIES") == "1",  # set to 1 once it is on https
+    )
+
+
+@app.get("/auth/config")
+def auth_config() -> dict[str, bool | int]:
+    """What the cover and login pages need to tell people before they sign up."""
+    return {
+        "invite_required": bool(os.environ.get("ARTISAN_INVITE_CODE")),
+        "ai_per_day": AI_PER_DAY,
+        "ai_per_minute": AI_PER_MINUTE,
+    }
+
+
+@app.post(
+    "/auth/signup",
+    response_model=User,
+    status_code=201,
+    responses={
+        403: {"description": "Wrong invite code"},
+        409: {"description": "That email already has an account"},
+        422: {"description": "Email or password not acceptable"},
+    },
+)
+def signup(body: Credentials, response: Response, db: SQLiteStorage = Depends(get_db)) -> User:
+    invite = os.environ.get("ARTISAN_INVITE_CODE")
+    if invite and not hmac.compare_digest(body.invite.strip(), invite):
+        raise HTTPException(status_code=403, detail="That invite code is not right")
+    try:
+        email = clean_email(body.email)
+        check_password_rules(body.password)
+    except AuthError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    user = db.create_user(email, hash_password(body.password))
+    if user is None:
+        raise HTTPException(
+            status_code=409, detail="That email already has an account. Log in instead."
+        )
+    _start_session(response, user)
+    return user
+
+
+@app.post(
+    "/auth/login",
+    response_model=User,
+    responses={
+        401: {"description": "Wrong email or password"},
+        429: {"description": "Too many wrong passwords"},
+    },
+)
+def login(
+    body: Credentials,
+    request: Request,
+    response: Response,
+    db: SQLiteStorage = Depends(get_db),
+) -> User:
+    email = body.email.strip().lower()
+    key = f"{request.client.host if request.client else '?'}|{email}"
+    wait = login_failures.blocked(key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong passwords. Try again in {int(wait // 60) + 1} minutes.",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    found = db.find_user(email)
+    ok = verify_password(body.password, found[1] if found else DUMMY_HASH)
+    if not found or not ok:
+        login_failures.record(key)
+        raise HTTPException(status_code=401, detail="Wrong email or password")
+    login_failures.clear(key)
+    _start_session(response, found[0])
+    return found[0]
+
+
+@app.post("/auth/logout", status_code=204)
+def logout(response: Response) -> None:
+    response.delete_cookie(SESSION_COOKIE)
+
+
+@app.get("/auth/me", response_model=User | None)
+def me(request: Request, db: SQLiteStorage = Depends(get_db)) -> User | None:
+    """Who is signed in, or null. Always answers 200, so asking never shows up as an error."""
+    try:
+        return current_user(request, db)
+    except HTTPException:
+        return None
 
 
 class ListingResponse(BaseModel):
@@ -167,7 +328,9 @@ def make_quote(body: QuoteIn, storage: Storage = Depends(get_storage)) -> Quote:
     "/orders/voice",
     responses={502: {"description": "The AI model could not understand the recording"}},
 )
-async def voice_order(audio: UploadFile = File(...)) -> VoiceOrder:
+async def voice_order(
+    audio: UploadFile = File(...), _limit: None = Depends(ai_guard)
+) -> VoiceOrder:
     """Turn a recording into suggested order fields. Nothing is saved."""
     data = await audio.read(MAX_AUDIO_BYTES + 1)
     try:
@@ -194,9 +357,6 @@ def read_orders(storage: Storage = Depends(get_storage)) -> list[Order]:
 def orders_summary(storage: Storage = Depends(get_storage)) -> Summary:
     profile = storage.get_profile()
     return summarize(storage.list_orders(), profile.hourly_rate if profile else None)
-
-
-IST = timezone(timedelta(hours=5, minutes=30))  # sellers count days in India time
 
 
 @app.get(
@@ -350,6 +510,7 @@ async def create_listing(
     notes: str = Form("", max_length=1000),
     voice: str = Form("", max_length=500),
     storage: Storage = Depends(get_storage),
+    _limit: None = Depends(ai_guard),
 ) -> ListingResponse:
     if image.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(status_code=415, detail="Image must be JPEG, PNG or WebP")
@@ -411,5 +572,18 @@ async def create_listing(
 
 # The web page lives in web/. It is mounted last so it never hides an API route.
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+@app.get("/login", include_in_schema=False)
+def login_page() -> FileResponse:
+    return FileResponse(WEB_DIR / "login.html")
+
+
+@app.get("/app", include_in_schema=False)
+def app_page() -> FileResponse:
+    # The page itself is public; every call it makes to the API needs a signed-in session.
+    return FileResponse(WEB_DIR / "app.html")
+
+
 if WEB_DIR.is_dir():
     app.mount("/", StaticFiles(directory=WEB_DIR, html=True), name="web")
