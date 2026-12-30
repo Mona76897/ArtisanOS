@@ -511,6 +511,7 @@
         <div class="field">
           <label for="s-rate">Your hourly rate (<span class="cur">₹</span>)</label>
           <input id="s-rate" type="number" inputmode="decimal" min="0" step="any" required>
+          <p class="hint">What you want to earn for each hour of work, not counting materials. Not sure? Start with 100. You can change it any time.</p>
         </div>
         <div class="field">
           <label for="s-upi">Your UPI ID (optional)</label>
@@ -520,33 +521,40 @@
         <div class="field">
           <label for="s-margin">Profit margin (%)</label>
           <input id="s-margin" type="number" inputmode="decimal" min="0" max="500" step="any" placeholder="0">
+          <p class="hint">Extra profit on top of your costs and time. Leave 0 if your hourly rate already pays you enough.</p>
         </div>
         <div class="field">
           <label for="s-packaging">Packaging per item (<span class="cur">₹</span>)</label>
           <input id="s-packaging" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">The box, bag, tag or ribbon for one item.</p>
         </div>
         <div class="field">
           <label for="s-courier">Courier per item (<span class="cur">₹</span>)</label>
           <input id="s-courier" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">Shipping you pay for one item. Use 0 if the buyer pays shipping.</p>
         </div>
         <div class="field">
           <label for="s-fee">Platform fee (%)</label>
           <input id="s-fee" type="number" inputmode="decimal" min="0" max="99" step="any" placeholder="0">
+          <p class="hint">The percent a shop site takes from each sale, like Etsy. Use 0 for Instagram and WhatsApp sales.</p>
         </div>
         <div class="field">
           <label for="s-fixed">Fixed fee per sale (<span class="cur">₹</span>)</label>
           <input id="s-fixed" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">A flat charge on every sale, like a payment fee. Usually 0.</p>
         </div>
         <div class="field">
           <label for="s-round">Round prices up to a multiple of</label>
           <input id="s-round" type="number" inputmode="decimal" min="0.01" step="any" placeholder="1">
+          <p class="hint">Prices go up to the next multiple. 10 gives prices like ₹180; 1 keeps whole rupees.</p>
         </div>
         <div class="field">
           <label for="s-currency">Currency code</label>
           <input id="s-currency" type="text" maxlength="3" pattern="[A-Za-z]{3}" placeholder="INR">
+          <p class="hint">Three letters, like INR.</p>
         </div>
       </div>
-      <p class="hint">Margin is profit on top of materials, packaging and your time. Platform fees are taken from the selling price. Use 0 courier if the buyer pays shipping.</p>
+      <p class="hint" style="margin-bottom:14px">Only the hourly rate is required; the other boxes can stay 0. Prices are always worked out from these numbers, never guessed by the AI.</p>
       <div class="field">
         <label for="s-voice">How your captions should sound</label>
         <textarea id="s-voice" rows="3" maxlength="500" placeholder="Warm, minimalist, no hype. Ships across India."></textarea>
