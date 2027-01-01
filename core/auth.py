@@ -102,3 +102,18 @@ def load_secret(env_value: str | None, db_path: str) -> bytes:
     path.write_bytes(secret)
     path.chmod(0o600)
     return secret
+
+
+# Letters and digits that cannot be mistaken for each other when written down.
+_KEY_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
+
+
+def new_recovery_key() -> str:
+    """A key like K7QM-2XPD-9TRW-H4CN (16 characters, about 79 bits). Shown once, kept hashed."""
+    chars = "".join(secrets.choice(_KEY_ALPHABET) for _ in range(16))
+    return "-".join(chars[i : i + 4] for i in range(0, 16, 4))
+
+
+def normalize_recovery_key(raw: str) -> str:
+    """Accept it typed with spaces, dashes or lower case."""
+    return re.sub(r"[\s-]", "", raw).upper()

@@ -129,6 +129,9 @@ class SQLiteStorage:
                 );
                 """
             )
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
+            if "recovery_hash" not in columns:  # accounts made before recovery keys existed
+                conn.execute("ALTER TABLE users ADD COLUMN recovery_hash TEXT")
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self.path)
@@ -295,15 +298,18 @@ class SQLiteStorage:
 
     # ---- accounts and AI usage (not scoped to one user, so not part of UserStorage) ----
 
-    def create_user(self, email: str, password_hash: str) -> User | None:
+    def create_user(
+        self, email: str, password_hash: str, recovery_hash: str | None = None
+    ) -> User | None:
         """None if the email is taken. The first account adopts the data that was saved before
         accounts existed, so nothing from a local test run is lost."""
         with closing(self._connect()) as conn, conn:
             first = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
             try:
                 cur = conn.execute(
-                    "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
-                    (email, password_hash, datetime.now(UTC).isoformat()),
+                    "INSERT INTO users (email, password_hash, created_at, recovery_hash)"
+                    " VALUES (?, ?, ?, ?)",
+                    (email, password_hash, datetime.now(UTC).isoformat(), recovery_hash),
                 )
             except sqlite3.IntegrityError:
                 return None
@@ -322,6 +328,27 @@ class SQLiteStorage:
                 "SELECT id, email, password_hash FROM users WHERE email = ?", (email,)
             ).fetchone()
         return (User(id=row[0], email=row[1]), row[2]) if row else None
+
+    def find_recovery(self, email: str) -> tuple[User, str | None] | None:
+        with closing(self._connect()) as conn:
+            row = conn.execute(
+                "SELECT id, email, recovery_hash FROM users WHERE email = ?", (email,)
+            ).fetchone()
+        return (User(id=row[0], email=row[1]), row[2]) if row else None
+
+    def set_credentials(
+        self, user_id: int, password_hash: str | None, recovery_hash: str | None
+    ) -> None:
+        """Change the password, the recovery key or both. None leaves that one as it is."""
+        with closing(self._connect()) as conn, conn:
+            if password_hash is not None:
+                conn.execute(
+                    "UPDATE users SET password_hash = ? WHERE id = ?", (password_hash, user_id)
+                )
+            if recovery_hash is not None:
+                conn.execute(
+                    "UPDATE users SET recovery_hash = ? WHERE id = ?", (recovery_hash, user_id)
+                )
 
     def get_user(self, user_id: int) -> User | None:
         with closing(self._connect()) as conn:

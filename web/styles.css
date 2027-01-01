@@ -692,3 +692,13 @@ dialog::backdrop { background: color-mix(in srgb, var(--paper) 78%, #000 22%); o
 #c-suggest {
   margin-top: 0.5rem;
 }
+
+.linklike {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

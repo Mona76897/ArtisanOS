@@ -21,7 +21,7 @@
       <h1 id="title">Welcome back</h1>
       <p class="sub" id="sub">Log in to your shop.</p>
 
-      <nav class="mode" aria-label="Log in or sign up">
+      <nav class="mode" id="mode-nav" aria-label="Log in or sign up">
         <a id="tab-login" href="/login">Log in</a>
         <a id="tab-signup" href="/login?mode=signup">Sign up</a>
       </nav>
@@ -39,6 +39,11 @@
           </div>
           <p class="hint" id="pw-hint" hidden>At least 8 characters.</p>
         </div>
+        <div class="field" id="key-field" hidden>
+          <label for="recovery-key">Recovery key</label>
+          <input id="recovery-key" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="K7QM-2XPD-9TRW-H4CN">
+          <p class="hint">The key you were shown when you made your account.</p>
+        </div>
         <div class="field" id="invite-field" hidden>
           <label for="invite">Invite code</label>
           <input id="invite" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -46,7 +51,19 @@
         </div>
         <div id="message" class="message" role="alert" hidden></div>
         <button type="submit" class="btn primary" id="submit">Log in</button>
+        <p class="hint forgot"><a id="forgot" href="/login?mode=reset">Forgot your password?</a></p>
       </form>
+      <section id="key-panel" hidden aria-labelledby="key-title">
+        <h2 id="key-title">Keep your recovery key</h2>
+        <p class="sub">If you forget your password, this key lets you set a new one. Nobody else can do that for you, so keep it somewhere private, like a notebook or a note only you can open.</p>
+        <p class="key-box" id="key-value" aria-live="polite"></p>
+        <div class="key-actions">
+          <button type="button" class="btn" id="key-copy">Copy</button>
+          <button type="button" class="btn" id="key-download">Save as a file</button>
+        </div>
+        <label class="key-check"><input type="checkbox" id="key-saved"> I have saved my recovery key</label>
+        <button type="button" class="btn primary" id="key-continue" disabled>Go to my shop</button>
+      </section>
       <a class="back" href="/">Back to the cover page</a>
     </div>
   </main>
