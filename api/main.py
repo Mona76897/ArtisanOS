@@ -27,10 +27,13 @@ from core.auth import (
     read_token,
     verify_password,
 )
+from core.changes import ChangeIn, ChangeMessage, add_change, agree_change, build_change_message
+from core.costs import SuggestedCosts, suggest_other_costs
 from core.limits import SlidingWindow
 from core.listing import ALLOWED_MIME_TYPES, Listing, ListingError, generate_listing
 from core.orders import (
     Order,
+    OrderData,
     OrderIn,
     OrderPatch,
     Summary,
@@ -314,6 +317,8 @@ class QuoteIn(BaseModel):
     customer: str = Field(default="", max_length=100)
     days: int | None = Field(default=None, ge=1, le=365)
     deposit_pct: float = Field(default=0.0, ge=0, le=1)  # fraction: 0.5 means 50%
+    # Extra work added to an order that already has its packaging and courier priced in.
+    extra: bool = False
 
 
 @app.post("/quote", response_model=Quote)
@@ -321,7 +326,12 @@ def make_quote(body: QuoteIn, storage: Storage = Depends(get_storage)) -> Quote:
     profile = storage.get_profile()
     if profile is None:
         raise HTTPException(status_code=422, detail="Save your shop settings first")
-    return build_quote(profile, **body.model_dump())
+    values = body.model_dump()
+    if values.pop("extra"):
+        profile = profile.model_copy(
+            update={"packaging_cost": 0, "courier_cost": 0, "fixed_fee": 0}
+        )
+    return build_quote(profile, **values)
 
 
 @app.post(
@@ -415,6 +425,78 @@ def remove_product(product_id: int, storage: Storage = Depends(get_storage)) -> 
     return Response(status_code=204)
 
 
+def _order_or_404(storage: Storage, order_id: int) -> Order:
+    order = storage.get_order(order_id)
+    if order is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    return order
+
+
+def _save(storage: Storage, order_id: int, data: OrderData) -> Order:
+    saved = storage.update_order(order_id, data)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="That order no longer exists")
+    return saved
+
+
+@app.post(
+    "/orders/{order_id}/changes",
+    response_model=Order,
+    status_code=201,
+    responses={404: {"description": "No such order"}, 422: {"description": "Change not possible"}},
+)
+def change_order(order_id: int, body: ChangeIn, storage: Storage = Depends(get_storage)) -> Order:
+    order = _order_or_404(storage, order_id)
+    try:
+        updated = add_change(order, body)
+    except ValueError as exc:
+        raise invalid(exc) from None
+    return _save(storage, order_id, updated)
+
+
+@app.post(
+    "/orders/{order_id}/changes/{index}/agree",
+    response_model=Order,
+    responses={404: {"description": "No such order"}, 422: {"description": "No such change"}},
+)
+def agree_order_change(order_id: int, index: int, storage: Storage = Depends(get_storage)) -> Order:
+    order = _order_or_404(storage, order_id)
+    try:
+        updated = agree_change(order, index)
+    except ValueError as exc:
+        raise invalid(exc) from None
+    return _save(storage, order_id, updated)
+
+
+@app.get(
+    "/orders/{order_id}/changes/{index}/message",
+    response_model=ChangeMessage,
+    responses={404: {"description": "No such order"}, 422: {"description": "No such change"}},
+)
+def order_change_message(
+    order_id: int, index: int, storage: Storage = Depends(get_storage)
+) -> ChangeMessage:
+    order = _order_or_404(storage, order_id)
+    profile = storage.get_profile()
+    try:
+        return build_change_message(order, index, profile.currency if profile else "INR")
+    except ValueError as exc:
+        raise invalid(exc) from None
+
+
+@app.get(
+    "/orders/{order_id}/suggested-costs",
+    response_model=SuggestedCosts,
+    responses={404: {"description": "No such order"}},
+)
+def order_suggested_costs(order_id: int, storage: Storage = Depends(get_storage)) -> SuggestedCosts:
+    order = _order_or_404(storage, order_id)
+    profile = storage.get_profile()
+    if profile is None:
+        return SuggestedCosts(amount=0, summary="nothing set in Shop settings")
+    return suggest_other_costs(profile, order.amount)
+
+
 @app.get("/orders.csv")
 def export_orders(storage: Storage = Depends(get_storage)) -> Response:
     out = io.StringIO()
@@ -432,6 +514,7 @@ def export_orders(storage: Storage = Depends(get_storage)) -> Response:
             "price_charged",
             "discount",
             "materials",
+            "other_costs",
             "hours",
             "paid_on",
             "pay_method",
@@ -453,6 +536,7 @@ def export_orders(storage: Storage = Depends(get_storage)) -> Response:
                 "" if o.price_charged is None else o.price_charged,
                 discount_given(o),
                 o.materials_cost,
+                "" if o.other_costs is None else o.other_costs,
                 "" if o.hours is None else o.hours,
                 o.paid_at[:10] if o.paid_at else "",
                 o.pay_method or "",

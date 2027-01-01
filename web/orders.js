@@ -144,6 +144,10 @@ function attentionItems(list) {
   const items = [];
   for (const o of list) {
     if (o.paid_at) continue;
+    const last = o.changes?.[o.changes.length - 1];
+    if (last && !last.agreed_at) {
+      items.push({ o, rank: 1, text: `${o.customer} has not agreed to the new price yet` });
+    }
     if (isOwed(o)) {
       const days = daysAgo(o.delivered_at || o.created_at);
       if (days >= OWED_LATE_DAYS) items.push({ o, rank: 0, text: `${o.customer} has not paid for ${days} days` });
@@ -178,14 +182,18 @@ async function copyText(text) {
 }
 
 // Shows the message first so it can be read and edited, then copied.
+function showTextDialog(title, sub, text) {
+  $("#reminder-title").textContent = title;
+  $("#reminder-sub").textContent = sub;
+  $("#reminder-text").value = text;
+  $("#reminder-dialog").showModal();
+  $("#reminder-copy").focus();
+}
+
 async function openReceipt(o) {
   try {
     const r = await api(`/orders/${o.id}/receipt`);
-    $("#reminder-title").textContent = "Receipt";
-    $("#reminder-sub").textContent = `For ${o.customer}. Send it once the money has arrived.`;
-    $("#reminder-text").value = r.message;
-    $("#reminder-dialog").showModal();
-    $("#reminder-copy").focus();
+    showTextDialog("Receipt", `For ${o.customer}. Send it once the money has arrived.`, r.message);
   } catch (err) {
     showError(err, ordersMessage);
   }
@@ -312,6 +320,11 @@ function orderRow(o) {
     const due = dueText(o.due_date);
     addPart(`${due.text} (${shortDate(dueDate(o.due_date))})`, due.late ? "late" : "");
   }
+  if (o.changes?.length) {
+    const last = o.changes[o.changes.length - 1];
+    addPart(`changed ${o.changes.length}×, was ${money(o.changes[0].old_price)}`);
+    if (!last.agreed_at) addPart("not agreed yet", "late");
+  }
   info.append(meta);
   if (!o.paid_at && o.status !== "delivered") info.append(timerControls(o));
 
@@ -335,6 +348,7 @@ function orderRow(o) {
   else if (o.status === "making" && !o.paid_at) action("Mark ready", () => advance(o, "ready"), true);
   else if (o.paid_at && o.per_hour === null) action("Add hours", () => openOrderDialog(o, "hours"), true);
   if (o.paid_at) action("Receipt", () => void openReceipt(o));
+  if (!o.paid_at) action("Changed", () => openChangeDialog(o));
   action("Edit", () => openOrderDialog(o));
 
   li.append(info, amount, actions);
@@ -584,6 +598,22 @@ $("#order-form").addEventListener("submit", async (e) => {
   } else if (ordersState.editing && ordersState.hadLines) {
     base.lines = [];
   }
+  const adjustments = ordersState.editing ? ordersState.adjustments ?? [] : [];
+  if (adjustments.length > 0) {
+    base.lines = [
+      ...(base.lines?.length ? base.lines : [
+        {
+          name: base.item,
+          price: base.quoted_price,
+          materials_cost: base.materials_cost,
+          hours: numberOr("#o-hours", 0),
+        },
+      ]),
+      ...adjustments,
+    ];
+    for (const key of ["item", "quoted_price", "materials_cost"]) delete base[key];
+    hoursPart = {};
+  }
   const paid = $("#o-paid").checked;
   const editing = ordersState.editing;
   const request = editing
@@ -661,6 +691,15 @@ function openPayDialog(order) {
       order.hours !== null && order.hours !== order.tracked_hours ? `. You had saved ${order.hours} hours.` : "."
     } Change it if the timer missed some work.`;
   }
+  $("#p-costs").value = "";
+  $("#p-costs-hint").textContent = "Taken off your earnings per hour. Leave it empty if it cost nothing.";
+  void api(`/orders/${order.id}/suggested-costs`)
+    .then((guess) => {
+      if (ordersState.paying !== order.id || $("#p-costs").value !== "") return;
+      $("#p-costs").value = guess.amount || "";
+      $("#p-costs-hint").textContent = `From your Shop settings: ${guess.summary}. Change it if this order cost something different.`;
+    })
+    .catch(() => {});
   $("#p-ref").value = "";
   $("input[name='p-method'][value='upi']").checked = true;
   showRefField();
@@ -682,6 +721,7 @@ $("#pay-form").addEventListener("submit", async (e) => {
       pay_method: payMethod(),
       pay_ref: payMethod() === "upi" ? $("#p-ref").value.trim() : "",
       hours: $("#p-hours").value.trim(),
+      other_costs: $("#p-costs").value.trim(),
     });
     payDialog.close();
     toast("Marked as paid");
@@ -1072,9 +1112,12 @@ function readExtras() {
 
 function loadLines(order) {
   extraList.replaceChildren();
-  ordersState.hadLines = Boolean(order?.lines?.length);
-  if (ordersState.hadLines) {
-    const [first, ...rest] = order.lines;
+  // Customer changes are kept as they are; they are edited with the "Changed" button instead.
+  ordersState.adjustments = (order?.lines ?? []).filter((l) => l.adjustment);
+  const regular = (order?.lines ?? []).filter((l) => !l.adjustment);
+  ordersState.hadLines = regular.length > 0 && Boolean(order?.lines?.length);
+  if (regular.length > 0) {
+    const [first, ...rest] = regular;
     $("#o-item").value = first.name;
     $("#o-price").value = first.price;
     $("#o-materials").value = first.materials_cost || "";
@@ -1299,3 +1342,131 @@ $("#items-form").addEventListener("submit", async (e) => {
 });
 
 void appReady.then(loadProducts);
+
+
+/* ---------- customer changes ---------- */
+
+const changeDialog = $("#change-dialog");
+const changeMessage = $("#change-message");
+
+function agreedText(change) {
+  return change.agreed_at ? `agreed ${shortDate(new Date(change.agreed_at))}` : "not agreed yet";
+}
+
+function drawChanges(order) {
+  $("#change-sub").textContent =
+    `${order.item} for ${order.customer}. The price is now ${money(order.quoted_price)}` +
+    (order.hours ? `, about ${order.hours} hours.` : ".");
+  $("#change-history").replaceChildren(
+    ...order.changes.map((change, index) => {
+      const li = el("li", "change-row");
+      const text = el("span", "");
+      text.append(
+        el("strong", "", `Change ${index + 1}: `),
+        `${change.note}. ${money(change.old_price)} to ${money(change.new_price)}, `,
+        el("span", change.agreed_at ? "good" : "late", agreedText(change)),
+      );
+      const message = el("button", "btn small ghost", "Message");
+      message.type = "button";
+      message.addEventListener("click", () => void openChangeMessage(order, index));
+      li.append(text, message);
+      if (!change.agreed_at) {
+        const agree = el("button", "btn small", "Mark agreed");
+        agree.type = "button";
+        agree.addEventListener("click", () => void markAgreed(order, index));
+        li.append(agree);
+      }
+      return li;
+    }),
+  );
+}
+
+async function openChangeMessage(order, index) {
+  try {
+    const r = await api(`/orders/${order.id}/changes/${index}/message`);
+    showTextDialog("Message about the change", `For ${order.customer}. Send it and wait for a yes.`, r.message);
+  } catch (err) {
+    showError(err, changeMessage);
+  }
+}
+
+async function markAgreed(order, index) {
+  try {
+    const updated = await api(`/orders/${order.id}/changes/${index}/agree`, { method: "POST" });
+    ordersState.changing = updated;
+    drawChanges(updated);
+    toast("Marked as agreed");
+    await loadOrders();
+  } catch (err) {
+    showError(err, changeMessage);
+  }
+}
+
+function openChangeDialog(order) {
+  ordersState.changing = order;
+  clearMessage(changeMessage);
+  $("#change-form").reset();
+  $("#c-total").textContent = "";
+  drawChanges(order);
+  changeDialog.showModal();
+  $("#c-note").focus();
+}
+
+function showChangeTotal() {
+  const order = ordersState.changing;
+  const delta = Number($("#c-price").value) || 0;
+  $("#c-total").textContent = order ? `New total: ${money(order.quoted_price + delta)} (was ${money(order.quoted_price)}).` : "";
+}
+$("#c-price").addEventListener("input", showChangeTotal);
+
+$("#c-suggest").addEventListener("click", async () => {
+  clearMessage(changeMessage);
+  const hours = Number($("#c-hours").value);
+  const materials = Number($("#c-materials").value) || 0;
+  if (!(hours > 0) || materials < 0) {
+    showMessage(changeMessage, "Enter the extra hours first (a number above 0), then press Suggest a price.");
+    return;
+  }
+  try {
+    const quote = await api("/quote", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item: $("#c-note").value.trim() || "Extra work", materials_cost: materials, hours, extra: true }),
+    });
+    $("#c-price").value = quote.price;
+    showChangeTotal();
+  } catch (err) {
+    showError(err, changeMessage);
+  }
+});
+
+$("#close-change").addEventListener("click", () => changeDialog.close());
+
+$("#change-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  clearMessage(changeMessage);
+  const order = ordersState.changing;
+  const save = $("#save-change");
+  save.disabled = true;
+  try {
+    const updated = await api(`/orders/${order.id}/changes`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        note: $("#c-note").value.trim(),
+        price_delta: Number($("#c-price").value) || 0,
+        materials_delta: Number($("#c-materials").value) || 0,
+        hours_delta: Number($("#c-hours").value) || 0,
+        new_due_date: $("#c-due").value || null,
+        agreed: $("#c-agreed").checked,
+      }),
+    });
+    changeDialog.close();
+    await loadOrders();
+    await openChangeMessage(updated, updated.changes.length - 1);
+  } catch (err) {
+    showError(err, changeMessage);
+  } finally {
+    save.disabled = false;
+  }
+});

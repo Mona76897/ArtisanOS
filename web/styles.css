@@ -682,3 +682,13 @@ dialog::backdrop { background: color-mix(in srgb, var(--paper) 78%, #000 22%); o
 .items-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line, currentColor); }
 .items-row span { flex: 1; min-width: 12ch; }
 #reminder-text { width: 100%; }
+
+.change-history { list-style: none; margin: 0 0 14px; padding: 0; }
+.change-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px dashed var(--line, currentColor); }
+.change-row > span { flex: 1; min-width: 14ch; }
+.change-row .good { color: var(--good, inherit); font-weight: 600; }
+.change-row .late { color: var(--alert); font-weight: 600; }
+
+#c-suggest {
+  margin-top: 0.5rem;
+}

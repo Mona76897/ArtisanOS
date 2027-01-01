@@ -467,6 +467,47 @@
     </form>
   </dialog>
 
+  <dialog id="change-dialog" aria-labelledby="change-title">
+    <form id="change-form" autocomplete="off">
+      <h2 id="change-title">Customer changed the order</h2>
+      <p class="hint lead-in" id="change-sub"></p>
+      <ul class="change-history" id="change-history"></ul>
+      <div class="field">
+        <label for="c-note">What did they change?</label>
+        <input id="c-note" type="text" maxlength="200" placeholder="Two more flowers, lilac instead of purple" required>
+      </div>
+      <div class="pair">
+        <div class="field">
+          <label for="c-materials">Extra materials (<span class="cur">₹</span>)</label>
+          <input id="c-materials" type="number" inputmode="decimal" step="any" placeholder="0">
+        </div>
+        <div class="field">
+          <label for="c-hours">Extra hours</label>
+          <input id="c-hours" type="number" inputmode="decimal" step="any" placeholder="0">
+        </div>
+      </div>
+      <div class="field">
+        <label for="c-price">Extra price (<span class="cur">₹</span>)</label>
+        <input id="c-price" type="number" inputmode="decimal" step="any" placeholder="0">
+        <div class="suggest">
+          <button type="button" class="btn small" id="c-suggest">Suggest a price</button>
+          <p class="hint" id="c-suggest-hint">Uses your hourly rate for the extra work. Use a minus sign if the price goes down.</p>
+        </div>
+        <p class="hint" id="c-total"></p>
+      </div>
+      <div class="field">
+        <label for="c-due">New ready date (optional)</label>
+        <input id="c-due" type="date">
+      </div>
+      <label class="check"><input type="checkbox" id="c-agreed"> <span>The customer already agreed</span></label>
+      <div id="change-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="save-change">Save the change</button>
+        <button type="button" class="btn ghost" id="close-change">Close</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="pay-dialog" aria-labelledby="pay-title">
     <form id="pay-form" autocomplete="off">
       <h2 id="pay-title">Mark as paid</h2>
@@ -487,6 +528,11 @@
       <div class="field" id="p-ref-wrap">
         <label for="p-ref">UPI reference (optional)</label>
         <input id="p-ref" type="text" maxlength="80">
+      </div>
+      <div class="field">
+        <label for="p-costs">Packaging, courier and fees you paid (<span class="cur">₹</span>)</label>
+        <input id="p-costs" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+        <p class="hint" id="p-costs-hint">Taken off your earnings per hour. Leave it empty if it cost nothing.</p>
       </div>
       <div class="field">
         <label for="p-hours">About how many hours did it take?</label>
@@ -511,6 +557,7 @@
         <div class="field">
           <label for="s-rate">Your hourly rate (<span class="cur">₹</span>)</label>
           <input id="s-rate" type="number" inputmode="decimal" min="0" step="any" required>
+          <p class="hint">What one hour of your work is worth. Not sure? Start with 100 and change it any time.</p>
         </div>
         <div class="field">
           <label for="s-upi">Your UPI ID (optional)</label>
@@ -520,33 +567,40 @@
         <div class="field">
           <label for="s-margin">Profit margin (%)</label>
           <input id="s-margin" type="number" inputmode="decimal" min="0" max="500" step="any" placeholder="0">
+          <p class="hint">Extra profit on top. 20 means 20 percent more.</p>
         </div>
         <div class="field">
           <label for="s-packaging">Packaging per item (<span class="cur">₹</span>)</label>
           <input id="s-packaging" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">Box, wrapping or tag for one item.</p>
         </div>
         <div class="field">
           <label for="s-courier">Courier per item (<span class="cur">₹</span>)</label>
           <input id="s-courier" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">Shipping you pay. Enter 0 if the buyer pays.</p>
         </div>
         <div class="field">
           <label for="s-fee">Platform fee (%)</label>
           <input id="s-fee" type="number" inputmode="decimal" min="0" max="99" step="any" placeholder="0">
+          <p class="hint">Percent a site like Etsy keeps from each sale. Enter 0 if you sell directly.</p>
         </div>
         <div class="field">
           <label for="s-fixed">Fixed fee per sale (<span class="cur">₹</span>)</label>
           <input id="s-fixed" type="number" inputmode="decimal" min="0" step="any" placeholder="0">
+          <p class="hint">A flat charge per sale, such as a listing fee.</p>
         </div>
         <div class="field">
           <label for="s-round">Round prices up to a multiple of</label>
           <input id="s-round" type="number" inputmode="decimal" min="0.01" step="any" placeholder="1">
+          <p class="hint">10 makes every price end in 0, like 240 or 250.</p>
         </div>
         <div class="field">
           <label for="s-currency">Currency code</label>
           <input id="s-currency" type="text" maxlength="3" pattern="[A-Za-z]{3}" placeholder="INR">
+          <p class="hint">Three letters. INR for rupees.</p>
         </div>
       </div>
-      <p class="hint">Margin is profit on top of materials, packaging and your time. Platform fees are taken from the selling price. Use 0 courier if the buyer pays shipping.</p>
+      <p class="hint">You can leave any box empty and come back later. Prices are always worked out from these numbers, never guessed by the AI.</p>
       <div class="field">
         <label for="s-voice">How your captions should sound</label>
         <textarea id="s-voice" rows="3" maxlength="500" placeholder="Warm, minimalist, no hype. Ships across India."></textarea>
