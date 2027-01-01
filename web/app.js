@@ -912,3 +912,65 @@ $("#logout").addEventListener("click", async () => {
     location.href = "/login";
   }
 });
+
+// ---- recovery key: a signed-in person makes a new one, after typing their password ----
+{
+  const keyDialog = $("#key-dialog");
+  const keyMessage = $("#key-message");
+  const resetKeyDialog = () => {
+    $("#key-password").value = "";
+    $("#key-ask").hidden = false;
+    $("#key-make").hidden = false;
+    $("#key-shown").hidden = true;
+    $("#key-shown").textContent = "";
+    $("#key-copy-app").hidden = true;
+    keyMessage.hidden = true;
+  };
+  $("#open-key").addEventListener("click", () => {
+    dialog.close();
+    resetKeyDialog();
+    keyDialog.showModal();
+    $("#key-password").focus();
+  });
+  $("#key-close").addEventListener("click", () => keyDialog.close());
+  $("#key-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    keyMessage.hidden = true;
+    const password = $("#key-password").value;
+    if (!password) {
+      keyMessage.textContent = "Enter your password first.";
+      keyMessage.hidden = false;
+      return;
+    }
+    try {
+      // Plain fetch: a wrong password answers 401, which must not send her to the login page.
+      const response = await fetch("/auth/recovery-key", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const body = await response.json().catch(() => null);
+      if (!response.ok) {
+        keyMessage.textContent = detailText(body) || "That did not work. Try again.";
+        keyMessage.hidden = false;
+        return;
+      }
+      $("#key-ask").hidden = true;
+      $("#key-make").hidden = true;
+      $("#key-shown").textContent = body.recovery_key;
+      $("#key-shown").hidden = false;
+      $("#key-copy-app").hidden = false;
+      $("#key-copy-app").onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(body.recovery_key);
+          $("#key-copy-app").textContent = "Copied";
+        } catch {
+          $("#key-copy-app").textContent = "Select the key and copy it";
+        }
+      };
+    } catch {
+      keyMessage.textContent = "Cannot reach the app. Check that it is still running.";
+      keyMessage.hidden = false;
+    }
+  });
+}

@@ -605,10 +605,29 @@
         <label for="s-voice">How your captions should sound</label>
         <textarea id="s-voice" rows="3" maxlength="500" placeholder="Warm, minimalist, no hype. Ships across India."></textarea>
       </div>
+      <p class="hint"><button type="button" class="linklike" id="open-key">Make a new recovery key</button> for forgotten passwords.</p>
       <div id="settings-message" class="message" role="alert" hidden></div>
       <div class="dialog-actions">
         <button type="submit" class="btn primary" id="save-settings">Save settings</button>
         <button type="button" class="btn ghost" id="cancel-settings">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="key-dialog" aria-labelledby="key-dialog-title">
+    <form id="key-form" autocomplete="off">
+      <h2 id="key-dialog-title">Recovery key</h2>
+      <p class="hint lead-in">If you forget your password, this key lets you set a new one. Making a new key stops the old one working.</p>
+      <div class="field" id="key-ask">
+        <label for="key-password">Your password</label>
+        <input id="key-password" type="password" autocomplete="current-password">
+      </div>
+      <p id="key-shown" class="key-box" hidden></p>
+      <div id="key-message" class="message" role="alert" hidden></div>
+      <div class="dialog-actions">
+        <button type="submit" class="btn primary" id="key-make">Make a new key</button>
+        <button type="button" class="btn" id="key-copy-app" hidden>Copy</button>
+        <button type="button" class="btn ghost" id="key-close">Close</button>
       </div>
     </form>
   </dialog>

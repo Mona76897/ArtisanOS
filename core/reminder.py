@@ -6,12 +6,14 @@ The tone stays friendly at first and gets a little firmer after FIRM_AFTER_DAYS.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta, timezone
 
 from pydantic import BaseModel
 
 from core.orders import Order, amount_owed
 from core.quote import money
+
+IST = timezone(timedelta(hours=5, minutes=30))
 
 FIRM_AFTER_DAYS = 14
 
@@ -24,7 +26,10 @@ class Reminder(BaseModel):
 
 def days_waiting(order: Order, today: date) -> int:
     """Whole days since the order was handed over (or created, if that was never recorded)."""
-    start = datetime.fromisoformat(order.delivered_at or order.created_at).date()
+    stamp = datetime.fromisoformat(order.delivered_at or order.created_at)
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(IST)  # saved in UTC; `today` is the seller's day in India
+    start = stamp.date()
     return max(0, (today - start).days)
 
 

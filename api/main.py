@@ -24,6 +24,8 @@ from core.auth import (
     hash_password,
     load_secret,
     make_token,
+    new_recovery_key,
+    normalize_recovery_key,
     read_token,
     verify_password,
 )
@@ -132,9 +134,23 @@ def auth_config() -> dict[str, bool | int]:
     }
 
 
+class SignedUp(User):
+    recovery_key: str
+
+
+class ResetIn(BaseModel):
+    email: str = Field(max_length=254)
+    recovery_key: str = Field(max_length=60)
+    new_password: str = Field(max_length=500)
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(max_length=500)
+
+
 @app.post(
     "/auth/signup",
-    response_model=User,
+    response_model=SignedUp,
     status_code=201,
     responses={
         403: {"description": "Wrong invite code"},
@@ -142,7 +158,7 @@ def auth_config() -> dict[str, bool | int]:
         422: {"description": "Email or password not acceptable"},
     },
 )
-def signup(body: Credentials, response: Response, db: SQLiteStorage = Depends(get_db)) -> User:
+def signup(body: Credentials, response: Response, db: SQLiteStorage = Depends(get_db)) -> SignedUp:
     invite = os.environ.get("ARTISAN_INVITE_CODE")
     if invite and not hmac.compare_digest(body.invite.strip(), invite):
         raise HTTPException(status_code=403, detail="That invite code is not right")
@@ -151,13 +167,16 @@ def signup(body: Credentials, response: Response, db: SQLiteStorage = Depends(ge
         check_password_rules(body.password)
     except AuthError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    user = db.create_user(email, hash_password(body.password))
+    key = new_recovery_key()
+    user = db.create_user(
+        email, hash_password(body.password), hash_password(normalize_recovery_key(key))
+    )
     if user is None:
         raise HTTPException(
             status_code=409, detail="That email already has an account. Log in instead."
         )
     _start_session(response, user)
-    return user
+    return SignedUp(id=user.id, email=user.email, recovery_key=key)
 
 
 @app.post(
@@ -191,6 +210,82 @@ def login(
     login_failures.clear(key)
     _start_session(response, found[0])
     return found[0]
+
+
+@app.post(
+    "/auth/reset",
+    response_model=SignedUp,
+    responses={
+        401: {"description": "Email and recovery key do not match"},
+        422: {"description": "New password not acceptable"},
+        429: {"description": "Too many wrong tries"},
+    },
+)
+def reset_password(
+    body: ResetIn,
+    request: Request,
+    response: Response,
+    db: SQLiteStorage = Depends(get_db),
+) -> SignedUp:
+    """Set a new password with the recovery key. The key is replaced, so each one works once."""
+    email = body.email.strip().lower()
+    throttle_key = f"{request.client.host if request.client else '?'}|{email}"
+    wait = login_failures.blocked(throttle_key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong tries. Try again in {int(wait // 60) + 1} minutes.",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    try:
+        check_password_rules(body.new_password)
+    except AuthError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    found = db.find_recovery(email)
+    stored = found[1] if found and found[1] else DUMMY_HASH
+    ok = verify_password(normalize_recovery_key(body.recovery_key), stored)
+    if not found or not found[1] or not ok:
+        login_failures.record(throttle_key)
+        raise HTTPException(
+            status_code=401,
+            detail="That email and recovery key do not match. Check the key and try again.",
+        )
+    login_failures.clear(throttle_key)
+    key = new_recovery_key()
+    db.set_credentials(
+        found[0].id, hash_password(body.new_password), hash_password(normalize_recovery_key(key))
+    )
+    _start_session(response, found[0])
+    return SignedUp(id=found[0].id, email=found[0].email, recovery_key=key)
+
+
+@app.post(
+    "/auth/recovery-key",
+    responses={401: {"description": "Wrong password"}, 429: {"description": "Too many tries"}},
+)
+def make_recovery_key(
+    body: PasswordIn,
+    request: Request,
+    user: User = Depends(current_user),
+    db: SQLiteStorage = Depends(get_db),
+) -> dict[str, str]:
+    """A signed-in person makes a fresh recovery key (the old one stops working)."""
+    throttle_key = f"{request.client.host if request.client else '?'}|{user.email}"
+    wait = login_failures.blocked(throttle_key)
+    if wait > 0:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many wrong tries. Try again in {int(wait // 60) + 1} minutes.",
+            headers={"Retry-After": str(int(wait) + 1)},
+        )
+    found = db.find_user(user.email)
+    if not found or not verify_password(body.password, found[1]):
+        login_failures.record(throttle_key)
+        raise HTTPException(status_code=401, detail="That password is not right")
+    login_failures.clear(throttle_key)
+    key = new_recovery_key()
+    db.set_credentials(user.id, None, hash_password(normalize_recovery_key(key)))
+    return {"recovery_key": key}
 
 
 @app.post("/auth/logout", status_code=204)

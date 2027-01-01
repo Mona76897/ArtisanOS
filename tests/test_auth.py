@@ -239,3 +239,95 @@ from tests.test_api import FORM, IMAGE  # noqa: E402
 
 def _post_listing(client):
     return client.post("/listing", files=IMAGE, data=FORM)
+
+
+# ---- forgotten password: the recovery key ----
+
+
+def test_signup_gives_a_recovery_key_that_resets_the_password_once(anon):
+    key = signup(anon).json()["recovery_key"]
+    assert len(auth.normalize_recovery_key(key)) == 16
+    anon.post("/auth/logout")
+    typed = key.lower().replace("-", " ")  # lower case and spaces are fine
+    reset = anon.post(
+        "/auth/reset",
+        json={"email": "MONA@example.com", "recovery_key": typed, "new_password": "brand new pw"},
+    )
+    assert reset.status_code == 200 and reset.json()["recovery_key"] != key
+    assert anon.get("/auth/me").json()["email"] == "mona@example.com"  # signed in again
+    anon.post("/auth/logout")
+    assert (
+        anon.post("/auth/login", json={"email": "mona@example.com", "password": PW}).status_code
+        == 401
+    )
+    assert (
+        anon.post(
+            "/auth/login", json={"email": "mona@example.com", "password": "brand new pw"}
+        ).status_code
+        == 200
+    )
+    # the used key no longer works
+    again = anon.post(
+        "/auth/reset",
+        json={"email": "mona@example.com", "recovery_key": key, "new_password": "another pw 1"},
+    )
+    assert again.status_code == 401
+
+
+def test_wrong_key_and_unknown_email_look_the_same_and_are_throttled(anon, monkeypatch):
+    monkeypatch.setattr(main, "login_failures", SlidingWindow(3, 900))
+    signup(anon)
+    anon.post("/auth/logout")
+    bad = {"recovery_key": "AAAA-BBBB-CCCC-DDDD", "new_password": "brand new pw"}
+    a = anon.post("/auth/reset", json={"email": "mona@example.com", **bad})
+    b = anon.post("/auth/reset", json={"email": "nobody@example.com", **bad})
+    assert a.status_code == b.status_code == 401 and a.json() == b.json()
+    for _ in range(2):
+        anon.post("/auth/reset", json={"email": "mona@example.com", **bad})
+    assert anon.post("/auth/reset", json={"email": "mona@example.com", **bad}).status_code == 429
+
+
+def test_weak_new_password_is_refused_and_keeps_the_key(anon):
+    key = signup(anon).json()["recovery_key"]
+    anon.post("/auth/logout")
+    weak = anon.post(
+        "/auth/reset",
+        json={"email": "mona@example.com", "recovery_key": key, "new_password": "short"},
+    )
+    assert weak.status_code == 422
+    ok = anon.post(
+        "/auth/reset",
+        json={"email": "mona@example.com", "recovery_key": key, "new_password": "long enough pw"},
+    )
+    assert ok.status_code == 200
+
+
+def test_signed_in_person_makes_a_new_key_with_their_password(anon):
+    old = signup(anon).json()["recovery_key"]
+    assert anon.post("/auth/recovery-key", json={"password": "wrong one"}).status_code == 401
+    new = anon.post("/auth/recovery-key", json={"password": PW}).json()["recovery_key"]
+    anon.post("/auth/logout")
+    body = {"email": "mona@example.com", "new_password": "long enough pw"}
+    assert anon.post("/auth/reset", json={**body, "recovery_key": old}).status_code == 401
+    assert anon.post("/auth/reset", json={**body, "recovery_key": new}).status_code == 200
+
+
+def test_account_without_a_key_cannot_be_reset_that_way(tmp_path):
+    db = SQLiteStorage(tmp_path / "old.db")
+    db.create_user("old@example.com", auth.hash_password(PW))  # made before keys existed
+    found = db.find_recovery("old@example.com")
+    assert found is not None and found[1] is None
+
+
+def test_reset_password_command(tmp_path, monkeypatch):
+    from core import reset_password
+
+    path = tmp_path / "cli.db"
+    db = SQLiteStorage(path)
+    db.create_user("a@example.com", auth.hash_password(PW))
+    monkeypatch.setenv("ARTISAN_DB", str(path))
+    monkeypatch.setattr("getpass.getpass", lambda prompt="": "fresh password")
+    assert reset_password.main(["x", "a@example.com"]) == 0
+    found = db.find_user("a@example.com")
+    assert found and auth.verify_password("fresh password", found[1])
+    assert reset_password.main(["x", "none@example.com"]) == 1
