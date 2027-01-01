@@ -111,7 +111,7 @@ The Orders tab tracks each order from "being made" to "paid":
 - Who ordered what, where it came from (Instagram, WhatsApp, in person) and the due date
 - **Owed to you**: everything delivered but not yet paid, and how long it has been waiting
 - **Friend prices**: enter what they really paid; the difference is recorded as a discount
-- **Real earnings per hour**: (price paid - materials) / hours, compared with the hourly rate in your settings. Hours can be a rough guess, added when you mark the order as paid or later.
+- **Real earnings per hour**: (price paid - materials - packaging, courier and fees) / hours, compared with the hourly rate in your settings. Hours can be a rough guess, added when you mark the order as paid or later.
 - The orders that earn the least per hour
 - **Look**: a stitched-cloth design (boro indigo cloth, running stitches, yarn-ball drawing). Fonts are bundled in `web/fonts` (Young Serif, Figtree, Caveat, Newsreader, Noto Sans Tamil; all SIL OFL) so nothing loads from Google. Pick a colour theme (linen, boro, sage, rose, clay, ocean, or match the device) from the header; it is remembered in the browser.
 - **Speak an order**: on New order, press Speak and say it in Tamil, English or a mix. Gemini listens and fills the form (customer, item, source, price, due date); you check it and save. Nothing is saved from the voice note itself, prices and dates are left empty unless said, and a date in the past is dropped. `POST /orders/voice` (needs GEMINI_API_KEY).
@@ -121,7 +121,9 @@ The Orders tab tracks each order from "being made" to "paid":
 - **Work timer**: press Start on an order, Pause for a break, Resume later. Only one timer runs at a time, it keeps counting if you close the page, and the total is offered as the hours when you mark the order paid. A reminder appears if it has been running for 4 hours.
 - **Payment reminder**: on an order that is handed over but unpaid, press Reminder to see a polite WhatsApp message you can edit and copy with the customer, item and amount. After 14 days the wording gets a little firmer. It is a fixed template, not AI.
 - **Due dates**: each order says due today, due tomorrow, due in N days or late by N days (late in red). A "Needs you first" box at the top lists unpaid-for-a-week, late and due-soon orders.
-- **Orders CSV**: Download CSV on the Orders page gives every order (price, discount, materials, hours, paid date, per hour) for Excel or Google Sheets.
+- **Customer changes the order**: press Changed on an unpaid order, say what changed, and enter the extra materials, hours and price (use a minus sign to lower it; Suggest a price works it out from your settings). The order keeps a history of every change and what the price was before. A fixed-wording message tells the customer the new price and ready date and asks them to confirm; tick "agreed" once they do. Unagreed changes show up in the "Needs you first" box. Paid orders cannot be changed; make a new order for extra work.
+- **Other costs**: the Paid window fills in packaging, courier and fees from your settings (you can edit it), and they are taken off your earnings per hour. Older paid orders keep the old calculation.
+- **Orders CSV**: Download CSV on the Orders page gives every order (price, discount, materials, other costs, hours, paid date, per hour) for Excel or Google Sheets.
 - **My items**: save what you make (keychain, bouquet) with the usual materials cost and hours. Typing the name in an order, an extra item or a quote fills them in, and "Remember this item" in the order form saves a new one.
 - **UPI ID and receipt**: save your UPI ID in Shop settings and it is added to payment reminders and advance requests. On a paid order, Receipt gives a thank-you message with the amount really received, how they paid and the date. Both are fixed templates, not AI.
 

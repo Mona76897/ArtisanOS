@@ -22,14 +22,27 @@ def _blank_to_none(value):
 
 
 class OrderLine(BaseModel):
-    """One item inside an order, with its own cost, time and price."""
+    """One item inside an order, with its own cost, time and price.
+
+    A line with adjustment=True is a customer change added after the order began. It may be
+    negative (a flower taken out) and it does not need hours of its own.
+    """
 
     name: str = Field(min_length=1, max_length=80)
-    price: Money
-    materials_cost: Money = 0.0
+    price: float = Field(ge=-10_000_000, le=10_000_000)
+    materials_cost: float = Field(default=0.0, ge=-10_000_000, le=10_000_000)
     hours: float | None = Field(
-        default=None, ge=0, le=1000
+        default=None, ge=-1000, le=1000
     )  # ge, not gt: Gemini has no exclusiveMinimum
+    adjustment: bool = False
+
+    @model_validator(mode="after")
+    def _only_changes_go_negative(self):
+        if not self.adjustment and (
+            self.price < 0 or self.materials_cost < 0 or (self.hours or 0) < 0
+        ):
+            raise ValueError("price, materials and hours cannot be negative")
+        return self
 
     @field_validator("name", mode="before")
     @classmethod
@@ -40,6 +53,20 @@ class OrderLine(BaseModel):
     @classmethod
     def _blank_hours(cls, value):
         return _blank_to_none(value) or None
+
+
+class OrderChange(BaseModel):
+    """One customer change after the order began, and what it did to the price."""
+
+    at: str
+    note: str = Field(min_length=1, max_length=200)
+    old_price: float
+    new_price: float
+    materials_delta: float = 0.0
+    hours_delta: float = 0.0
+    old_due: str | None = None
+    new_due: str | None = None
+    agreed_at: str | None = None
 
 
 class OrderData(BaseModel):
@@ -63,6 +90,9 @@ class OrderData(BaseModel):
     # Several items in one order. When present, item, quoted_price, materials_cost and (if every
     # item has hours) hours are worked out from the lines, so the rest of the app is unchanged.
     lines: list[OrderLine] = Field(default_factory=list, max_length=20)
+    # Packaging, courier and fees you really paid for this order. None means not entered yet.
+    other_costs: Money | None = None
+    changes: list[OrderChange] = Field(default_factory=list, max_length=20)
 
     @model_validator(mode="before")
     @classmethod
@@ -74,13 +104,14 @@ class OrderData(BaseModel):
             line if isinstance(line, OrderLine) else OrderLine.model_validate(line)
             for line in lines
         ]
-        names = " + ".join(line.name for line in parsed)
+        names = " + ".join(line.name for line in parsed if not line.adjustment) or parsed[0].name
         data = dict(data)
         data["item"] = names if len(names) <= 120 else names[:119] + "…"
         data["quoted_price"] = round(sum(line.price for line in parsed), 2)
         data["materials_cost"] = round(sum(line.materials_cost for line in parsed), 2)
-        if all(line.hours for line in parsed):
-            data["hours"] = round(sum(line.hours for line in parsed), 2)
+        if all(line.hours or line.adjustment for line in parsed):
+            total = round(sum(line.hours or 0 for line in parsed), 2)
+            data["hours"] = total if total > 0 else None
         return data
 
     @field_validator("customer", "item", "notes", "pay_ref", mode="before")
@@ -88,7 +119,9 @@ class OrderData(BaseModel):
     def _strip(cls, value):
         return value.strip() if isinstance(value, str) else value
 
-    @field_validator("due_date", "hours", "price_charged", "pay_method", mode="before")
+    @field_validator(
+        "due_date", "hours", "price_charged", "pay_method", "other_costs", mode="before"
+    )
     @classmethod
     def _blank(cls, value):
         return _blank_to_none(value)
@@ -130,6 +163,7 @@ class OrderPatch(BaseModel):
     status: str | None = None
     hours: float | str | None = None
     price_charged: float | str | None = None
+    other_costs: float | str | None = None
     pay_method: str | None = None
     pay_ref: str | None = None
     paid: bool | None = None
@@ -250,10 +284,12 @@ def amount_owed(order: OrderData) -> float:
 
 
 def earned_per_hour(order: OrderData) -> float | None:
-    """Real earnings per hour after materials. Only for paid orders with hours known."""
+    """Real earnings per hour after materials and, when entered, packaging, courier and fees.
+
+    Only for paid orders with hours known."""
     if order.paid_at is None or not order.hours:
         return None
-    return (final_price(order) - order.materials_cost) / order.hours
+    return (final_price(order) - order.materials_cost - (order.other_costs or 0)) / order.hours
 
 
 def discount_given(order: OrderData) -> float:
