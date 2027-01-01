@@ -194,8 +194,10 @@ def login(
 
 
 @app.post("/auth/logout", status_code=204)
-def logout(response: Response) -> None:
+def logout() -> Response:
+    response = Response(status_code=204)
     response.delete_cookie(SESSION_COOKIE)
+    return response
 
 
 @app.get("/auth/me", response_model=User | None)
