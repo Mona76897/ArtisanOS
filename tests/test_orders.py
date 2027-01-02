@@ -291,3 +291,16 @@ def test_changing_the_lines_changes_the_totals_and_empty_lines_keep_them_as_one_
     assert single.lines == []
     assert single.item == "gift set"
     assert single.quoted_price == 800
+
+
+def test_average_per_hour_subtracts_other_costs_like_each_order_does():
+    order = make(
+        quoted_price=1374,
+        materials_cost=360,
+        hours=5,
+        other_costs=157.44,
+        status="delivered",
+        paid_at=NOW.isoformat(),
+    )
+    assert round(earned_per_hour(order), 2) == 171.31
+    assert summarize([order], 100, today=NOW.date()).avg_hourly == 171.31

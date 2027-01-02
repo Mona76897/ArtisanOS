@@ -338,7 +338,9 @@ def summarize(
     avg = None
     if with_hours:
         total_hours = sum(o.hours for o in with_hours)
-        total_kept = sum(final_price(o) - o.materials_cost for o in with_hours)
+        total_kept = sum(
+            final_price(o) - o.materials_cost - (o.other_costs or 0) for o in with_hours
+        )
         avg = total_kept / total_hours
 
     ranked = sorted(with_hours, key=lambda o: earned_per_hour(o))
